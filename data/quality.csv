@@ -1,0 +1,8 @@
+category,fp16_pass,fp16_total,awq_pass,awq_total
+Math,5,7,5,7
+Fact,4,4,4,4
+Instruction,3,4,3,4
+Reasoning,1,2,1,2
+Code,1,1,1,1
+Translation,0,1,1,1
+Knowledge,1,1,1,1

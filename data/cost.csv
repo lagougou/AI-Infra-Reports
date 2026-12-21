@@ -1,0 +1,5 @@
+scenario,cost_per_million_tokens
+Shared_192_FP16,0.058
+Shared_192_AWQ,0.064
+Unique_192_FP16,0.184
+Unique_192_AWQ,0.201

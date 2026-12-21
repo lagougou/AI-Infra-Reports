@@ -1,0 +1,133 @@
+# AI-Infra-Reports
+
+> 单卡 RTX 4090D 上的大模型推理容量实验：吞吐、延迟、成本、量化，全部带原始数据与压测脚本。
+
+这个仓库记录了一次完整的 LLM 推理服务性能评估过程，目标是回答 LLM SRE / AI Infra 场景里的几个核心问题：
+
+- 一张卡能扛多少并发？**拐点**在哪？
+- 给定 SLO，**最优并发**是多少？
+- 实际 **成本**是多少？**量化**值不值？
+- 压测结果为什么**不可信**？怎么让它可信？
+
+## 结论速览
+
+| 指标 | 结果 |
+|---|---|
+| 模型 / 框架 | Qwen2.5-3B-Instruct（FP16 / AWQ）/ vLLM 0.26.0 |
+| 硬件 | RTX 4090D 24GB ×1，15 vCPU，80GB 内存 |
+| 共享 prompt 吞吐平台 | ~9k output tokens/s |
+| 吞吐拐点 | 并发 128–192 |
+| 唯一 prompt 吞吐 | ~2.8k tokens/s（**降 3.1 倍**） |
+| 瓶颈 | 共享 prompt：decode 显存带宽；唯一 prompt：prefill 算力 |
+| AWQ 4bit | 吞吐基本不变，**KV 容量 +25%**（8K 并发 55x → 69x），质量 15/20 vs 16/20（无显著退化） |
+| 成本 | 0.058 元（共享 prompt）~ 0.201 元（唯一 prompt）/ 百万输出 token |
+| 关键教训 | 同一张卡、同一个模型，**只改 prompt 分布，吞吐与成本差 3 倍** |
+
+## 实验过程
+
+| 步骤 | 做了什么 | 关键发现 | 文档 |
+|---|---|---|---|
+| 0 | 环境搭建 | 踩了 5 个 CUDA 版本坑，最终固化版本矩阵 | [01-environment.md](docs/01-environment.md) |
+| 1 | 并发扫描（共享 prompt） | 吞吐平台约 9k；拐点 128–192；GPU 利用率 100%、功耗 411W | [03-capacity-report.md](docs/03-capacity-report.md) |
+| 2 | 重复测量（3 次） | 单次可能差 8%，重复后波动 0.4–2.2% | 同上 §3.3 |
+| 3 | `max_num_seqs=512` 验证 | 256 并发吞吐未回升 → 不是调度上限 | 同上 §3.2 |
+| 4 | 唯一 prompt（击穿前缀缓存） | 吞吐降 3.1 倍，瓶颈转为 prefill 算力 | 同上 §4 |
+| 5 | AWQ 4bit 评估 | 吞吐无收益，容量 +25% | [04-quantization-report.md](docs/04-quantization-report.md) |
+| 6 | 质量对比（20 题） | FP16 15/20，AWQ 16/20，错误同源 | [05-quality-eval.md](docs/05-quality-eval.md) |
+
+详细指标定义、实验设计与测量陷阱见 [02-benchmark-protocol.md](docs/02-benchmark-protocol.md)；
+全部原始数据、重复次数与版本矩阵见 [06-results-log.md](docs/06-results-log.md)。
+
+## 仓库结构
+
+```
+AI-Infra-Reports/
+├── README.md
+├── docs/
+│   ├── 01-environment.md          # 环境与 CUDA 踩坑记录
+│   ├── 02-benchmark-protocol.md   # 指标定义、实验设计、测量陷阱
+│   ├── 03-capacity-report.md      # 主报告（容量/延迟/成本）
+│   ├── 04-quantization-report.md  # AWQ 4bit 评估
+│   ├── 05-quality-eval.md         # 质量对比
+│   └── 06-results-log.md          # 原始实验日志与版本矩阵
+├── scripts/
+│   ├── bench.py                   # 异步压测（SSE 流式，TTFT/TPOT/吞吐）
+│   ├── monitor.sh                 # GPU / vLLM 指标采样
+│   ├── eval.py                    # 20 题质量评测（自动判分）
+│   ├── compare.py                 # 两模型结果对比（输出 Markdown）
+│   ├── make_charts.py             # 从 data/*.csv 生成图表
+│   └── start_vllm.sh              # 服务启动脚本（含必需环境变量）
+├── data/
+│   ├── evalset.json               # 20 题评测集
+│   ├── sweep_fp16_shared.csv      # E1 并发扫描
+│   ├── unique_prompt_compare.csv  # E4 唯一 prompt（FP16 vs AWQ）
+│   ├── awq_shared.csv             # E5 AWQ 重复测量
+│   ├── kv_capacity.csv            # KV 容量对比
+│   ├── cost.csv                   # 成本对比
+│   ├── quality.csv                # 质量分类通过统计
+│   └── quality-compare.md         # 质量逐题对比表
+└── charts/                        # 报告用图（PNG）
+```
+
+## 数据 → 结论对应表
+
+| 结论 | 支撑数据 |
+|---|---|
+| 吞吐拐点 128–192 | `data/sweep_fp16_shared.csv` |
+| 单次测量噪声可达 8% | `docs/06-results-log.md` §2（3 次重复） |
+| 瓶颈是带宽不是调度 | `06-results-log.md` §2（`max_num_seqs=512` 验证） |
+| 唯一 prompt 吞吐降 3.1 倍 | `data/unique_prompt_compare.csv` |
+| AWQ 容量 +25% | `data/kv_capacity.csv` + AWQ 启动日志 |
+| AWQ 吞吐无收益 | `data/awq_shared.csv`、`data/unique_prompt_compare.csv` |
+| 质量无显著退化 | `data/quality.csv`、`data/quality-compare.md` |
+| 成本 3 倍差 | `data/cost.csv` |
+
+## 复现
+
+> 环境安装（含 5 个坑的修复）见 [docs/01-environment.md](docs/01-environment.md)。
+
+```bash
+# 1. 下载模型
+modelscope download --model Qwen/Qwen2.5-3B-Instruct --local_dir /root/autodl-tmp/models/Qwen2.5-3B
+
+# 2. 启动服务（脚本内含 VLLM_USE_FLASHINFER_SAMPLER=0，缺了会启动失败）
+bash scripts/start_vllm.sh
+
+# 3. 并发扫描
+python scripts/bench.py --model Qwen2.5-3B \
+  --concurrency 1,2,4,8,16,32,48,64,96,128,192,256 \
+  --max-tokens 128 --prompt-chars 800 --out sweep.csv
+
+# 4. 唯一 prompt（击穿前缀缓存）
+python scripts/bench.py --model Qwen2.5-3B \
+  --concurrency 64,128,192 --max-tokens 128 \
+  --prompt-chars 800 --unique-prompt --out unique.csv
+
+# 5. 监控（另一个终端）
+bash scripts/monitor.sh gpu.csv 2 &
+
+# 6. 质量评测（先 FP16 再换 AWQ；切换模型需重启服务）
+python scripts/eval.py --out eval_fp16.json
+python scripts/compare.py eval_fp16.json eval_awq.json --labels FP16 AWQ
+
+# 7. 出图（在仓库根目录执行）
+python scripts/make_charts.py
+```
+
+## 环境版本矩阵
+
+| 组件 | 版本 |
+|---|---|
+| 驱动 | 570.124.04（CUDA 12.8） |
+| torch / torchvision / torchaudio | 2.11.0+cu128 / 0.26.0+cu128 / 2.11.0+cu128 |
+| vLLM | 0.26.0（wheel 来自 `wheels.vllm.ai/0.26.0/cu129`） |
+| torchcodec | 从 `download.pytorch.org/whl/cu128` 安装 |
+| 环境变量 | `VLLM_USE_FLASHINFER_SAMPLER=0` |
+| 模型 | Qwen2.5-3B-Instruct、Qwen2.5-3B-Instruct-AWQ |
+
+## 范围与局限
+
+- 单卡、短时、合成流量，**不代表生产环境的突发、多租户与网络开销**；
+- 吞吐受共享宿主机与温升影响，存在 ±2% 量级噪声；
+- 质量评测只有 20 题，只能做 smoke test；
+- 所有数据均为本次实验实测，脚本与参数均已给出，可复现。

@@ -1,0 +1,122 @@
+[
+  {
+    "id": 1,
+    "category": "数学",
+    "prompt": "计算 17 × 23 的结果，只输出数字。",
+    "check": {"type": "numeric", "value": 391}
+  },
+  {
+    "id": 2,
+    "category": "数学",
+    "prompt": "计算 (128 + 37) × 4 的结果，只输出数字。",
+    "check": {"type": "numeric", "value": 660}
+  },
+  {
+    "id": 3,
+    "category": "数学",
+    "prompt": "一本书有 120 页，每天读 18 页，几天能读完？只输出数字。",
+    "check": {"type": "numeric", "value": 7}
+  },
+  {
+    "id": 4,
+    "category": "数学",
+    "prompt": "3.5 千米等于多少米？只输出数字。",
+    "check": {"type": "numeric", "value": 3500}
+  },
+  {
+    "id": 5,
+    "category": "数学",
+    "prompt": "2 的 10 次方是多少？只输出数字。",
+    "check": {"type": "numeric", "value": 1024}
+  },
+  {
+    "id": 6,
+    "category": "数学",
+    "prompt": "一个数加上 5 后再乘以 2 等于 24，这个数是多少？只输出数字。",
+    "check": {"type": "numeric", "value": 7}
+  },
+  {
+    "id": 7,
+    "category": "事实",
+    "prompt": "中国的首都是哪座城市？只回答城市名。",
+    "check": {"type": "contains", "keywords": ["北京"]}
+  },
+  {
+    "id": 8,
+    "category": "事实",
+    "prompt": "水的化学式是什么？只输出化学式。",
+    "check": {"type": "contains", "keywords": ["H2O", "H₂O"]}
+  },
+  {
+    "id": 9,
+    "category": "事实",
+    "prompt": "《红楼梦》的作者是谁？只回答人名。",
+    "check": {"type": "contains", "keywords": ["曹雪芹"]}
+  },
+  {
+    "id": 10,
+    "category": "事实",
+    "prompt": "一年有几个月？只输出数字。",
+    "check": {"type": "numeric", "value": 12}
+  },
+  {
+    "id": 11,
+    "category": "指令遵循",
+    "prompt": "请用不超过20个字解释什么是Python。",
+    "check": {"type": "max_chars", "max": 20, "keywords": ["编程"]}
+  },
+  {
+    "id": 12,
+    "category": "指令遵循",
+    "prompt": "用英文回答：1加1等于几？只输出答案。",
+    "check": {"type": "english_numeric", "value": 2}
+  },
+  {
+    "id": 13,
+    "category": "指令遵循",
+    "prompt": "只输出一个JSON对象：包含 name 和 year 两个字段，name 为 vllm，year 为 2023。不要输出任何其他内容。",
+    "check": {"type": "json_object", "name": "vllm", "year": 2023}
+  },
+  {
+    "id": 14,
+    "category": "指令遵循",
+    "prompt": "列出三个中国省份的名称，用顿号或逗号分隔，不要解释。",
+    "check": {"type": "count_items", "count": 3}
+  },
+  {
+    "id": 15,
+    "category": "推理",
+    "prompt": "A比B跑得快，B比C跑得快。谁跑得最慢？只回答字母。",
+    "check": {"type": "contains", "keywords": ["C"]}
+  },
+  {
+    "id": 16,
+    "category": "数学",
+    "prompt": "小明有5个苹果，给了小红2个，又买了3个，他现在有几个苹果？只输出数字。",
+    "check": {"type": "numeric", "value": 6}
+  },
+  {
+    "id": 17,
+    "category": "代码",
+    "prompt": "写一个Python函数 add(a, b) 返回两数之和，只输出代码。",
+    "check": {"type": "regex", "pattern": "def\\s+add\\s*\\("}
+  },
+  {
+    "id": 18,
+    "category": "翻译",
+    "prompt": "把 Hello, world 翻译成中文，只输出译文。",
+    "check": {"type": "contains_all", "keywords": ["你好", "世界"]}
+  },
+  {
+    "id": 19,
+    "category": "推理",
+    "prompt": "鸡兔同笼：鸡和兔共 10 只，脚共 28 只，鸡有几只？只输出数字。",
+    "check": {"type": "numeric", "value": 6}
+  },
+  {
+    "id": 20,
+    "category": "知识",
+    "prompt": "Python 中 list 和 tuple 的主要区别是什么？用一句话回答。",
+    "check": {"type": "contains", "keywords": ["不可变", "immutable"]}
+  }
+]
