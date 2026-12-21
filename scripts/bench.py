@@ -49,6 +49,7 @@ async def one_request(session, url, model, messages, max_tokens, timeout):
     t0 = time.perf_counter()
     ttft = None
     n_chunks = 0
+    chunk_times = []
     usage = None
     err = None
     try:
@@ -71,9 +72,11 @@ async def one_request(session, url, model, messages, max_tokens, timeout):
                     for ch in obj.get("choices") or []:
                         delta = ch.get("delta") or {}
                         if delta.get("content"):
+                            ts = time.perf_counter()
                             if ttft is None:
-                                ttft = time.perf_counter() - t0
+                                ttft = ts - t0
                             n_chunks += 1
+                            chunk_times.append(ts)
     except Exception as e:  # noqa: BLE001
         err = repr(e)
     t1 = time.perf_counter()
@@ -93,6 +96,7 @@ async def one_request(session, url, model, messages, max_tokens, timeout):
         "e2e": t1 - t0,
         "out_tokens": out_tokens,
         "prompt_tokens": (usage or {}).get("prompt_tokens", 0),
+        "itls": [b - a for a, b in zip(chunk_times, chunk_times[1:])],
     }
 
 
@@ -136,6 +140,7 @@ async def run_level(args, session, level, prompt, timeout):
     e2es = [r["e2e"] for r in oks]
     tokens = sum(r["out_tokens"] for r in oks)
     in_tokens = sum(r["prompt_tokens"] for r in oks)
+    itls = [x for r in oks for x in r.get("itls", [])]
 
     row = {
         "concurrency": level,
@@ -152,6 +157,8 @@ async def run_level(args, session, level, prompt, timeout):
         "tokens_per_s": round(tokens / wall, 1) if wall else "",
         "prompt_tokens_avg": round(in_tokens / len(oks), 1) if oks else "",
         "input_tokens_per_s": round(in_tokens / wall, 1) if wall else "",
+        "itl_p50_ms": round(pct(itls, 50) * 1000, 1) if itls else "",
+        "itl_p99_ms": round(pct(itls, 99) * 1000, 1) if itls else "",
     }
     if errs:
         row["first_error"] = errs[0]["error"][:120]

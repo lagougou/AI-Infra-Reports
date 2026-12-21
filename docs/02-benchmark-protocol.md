@@ -37,7 +37,7 @@ python scripts/bench.py \
 - 每档并发前跑 `--warmup 2` 次，减少首次 JIT / CUDA graph 捕获的影响；
 - 并发用信号量控制：同一档位内最多 N 个在途请求；
 - `requests-per-level=0` 时自动取 `max(并发×4, 8)`；
-- 输出：均值/中位数/P99 的 TTFT、TPOT、E2E，吞吐、req/s、输出 token 总数。
+- 输出：均值/中位数/P99 的 TTFT、TPOT、E2E、ITL，吞吐、req/s、输出 token 总数、prompt token 均值。
 
 **`--unique-prompt`**（关键）：给每个请求加随机前缀 `[req-<uuid8>]`，强制击穿 prefix caching，模拟真实流量。
 不加这个开关时，所有请求共用同一段 prompt，前缀缓存会让结果偏乐观 3 倍。
