@@ -1,0 +1,11 @@
+apiVersion: 1
+providers:
+  - name: llm
+    orgId: 1
+    folder: LLM
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 10
+    allowUiUpdates: true
+    options:
+      path: __ROOT__/grafana/dashboards

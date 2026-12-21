@@ -1,0 +1,78 @@
+groups:
+  - name: llm-slo
+    rules:
+      - alert: TTFT_P99_High
+        expr: histogram_quantile(0.99, sum by (le) (rate(vllm:time_to_first_token_seconds_bucket[1m]))) > 0.5
+        for: 1m
+        labels:
+          severity: warning
+          slo: ttft_p99_500ms
+        annotations:
+          summary: "TTFT P99 超 SLO"
+          description: "TTFT P99 = {{ $value | humanizeDuration }}（SLO 500ms），持续 1 分钟。"
+
+      - alert: TPOT_P99_High
+        expr: histogram_quantile(0.99, sum by (le) (rate(vllm:request_time_per_output_token_seconds_bucket[1m]))) > 0.03
+        for: 1m
+        labels:
+          severity: warning
+          slo: tpot_p99_30ms
+        annotations:
+          summary: "TPOT P99 超 SLO"
+          description: "TPOT P99 = {{ $value | humanizeDuration }}（SLO 30ms），持续 1 分钟。"
+
+      - alert: ITL_P99_High
+        expr: histogram_quantile(0.99, sum by (le) (rate(vllm:inter_token_latency_seconds_bucket[1m]))) > 0.05
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "逐 token 间隔 P99 偏高"
+          description: "ITL P99 = {{ $value | humanizeDuration }}；常由 prefill 抢占造成，需结合 TPOT 与队列判断。"
+
+      - alert: RequestQueueHigh
+        expr: sum(vllm:num_requests_waiting) > 16
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "等待队列过长"
+          description: "等待中的请求数 = {{ $value }}。"
+
+      - alert: KVCacheHigh
+        expr: vllm:kv_cache_usage_perc > 0.9
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "KV cache 使用率 > 90%"
+          description: "KV cache 使用率 = {{ $value | humanizePercentage }}。"
+
+      - alert: PreemptionDetected
+        expr: increase(vllm:num_preemptions_total[5m]) > 10
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "出现请求抢占/重算"
+          description: "5 分钟内新增预占 {{ $value }} 次；说明 KV 压力或调度过载。"
+
+  - name: availability
+    rules:
+      - alert: VLLMDown
+        expr: up{job="vllm"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "vLLM 服务不可达"
+          description: "Prometheus 无法抓取 8000 端口的 /metrics。"
+
+      - alert: GPUExporterDown
+        expr: up{job="gpu"} == 0
+        for: 30s
+        labels:
+          severity: warning
+        annotations:
+          summary: "GPU exporter 不可达"
+          description: "Prometheus 无法抓取 9101 端口。"

@@ -131,6 +131,6 @@ AWQ 共享 prompt 压测（max_tokens=64，平均输出 65 token）：
 - [x] 质量对比（FP16 15/20，AWQ 16/20，无显著退化）
 - [ ] chunked prefill 预算（`--max-num-batched-tokens`）对 TTFT/TPOT 的权衡
 - [ ] 长上下文 8K 实验（验证 KV 池上限）
-- [ ] 监控面板（Prometheus + Grafana）
+- [x] 监控面板（Prometheus + Grafana + SLO 告警，见 docs/07-observability.md）
 - [ ] K8s 部署
-- [ ] 结果写成报告/博客
+- [x] 结果写成报告/博客

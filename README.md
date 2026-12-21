@@ -1,6 +1,6 @@
 # AI-Infra-Reports
 
-> 单卡 RTX 4090D 上的大模型推理容量实验：吞吐、延迟、成本、量化，全部带原始数据与压测脚本。
+> 单卡 RTX 4090D 上的大模型推理容量实验：吞吐、延迟、成本、量化，以及 Prometheus/Grafana 可观测性与告警演练；全部带原始数据与脚本。
 
 这个仓库记录了一次完整的 LLM 推理服务性能评估过程，目标是回答 LLM SRE / AI Infra 场景里的几个核心问题：
 
@@ -8,6 +8,7 @@
 - 给定 SLO，**最优并发**是多少？
 - 实际 **成本**是多少？**量化**值不值？
 - 压测结果为什么**不可信**？怎么让它可信？
+- 服务跑起来之后，**怎么看见它在发生什么**？SLO 被打破时怎么告警？
 
 ## 结论速览
 
@@ -22,6 +23,7 @@
 | AWQ 4bit | 吞吐基本不变，**KV 容量 +25%**（8K 并发 55x → 69x），质量 15/20 vs 16/20（无显著退化） |
 | 成本 | 0.058 元（共享 prompt）~ 0.201 元（唯一 prompt）/ 百万输出 token |
 | 关键教训 | 同一张卡、同一个模型，**只改 prompt 分布，吞吐与成本差 3 倍** |
+| 可观测性 | Prometheus 3.17 + Grafana 11.3 + Alertmanager 0.35；18 个面板；压测演练触发 TTFT/TPOT/ITL 三条告警并正常 resolved |
 
 ## 实验过程
 
@@ -34,6 +36,7 @@
 | 4 | 唯一 prompt（击穿前缀缓存） | 吞吐降 3.1 倍，瓶颈转为 prefill 算力 | 同上 §4 |
 | 5 | AWQ 4bit 评估 | 吞吐无收益，容量 +25% | [04-quantization-report.md](docs/04-quantization-report.md) |
 | 6 | 质量对比（20 题） | FP16 15/20，AWQ 16/20，错误同源 | [05-quality-eval.md](docs/05-quality-eval.md) |
+| 7 | 可观测性与告警演练 | 18 个面板；唯一 prompt 高并发触发 TTFT/TPOT/ITL 3 条告警，90s 后 resolved | [07-observability.md](docs/07-observability.md) |
 
 详细指标定义、实验设计与测量陷阱见 [02-benchmark-protocol.md](docs/02-benchmark-protocol.md)；
 全部原始数据、重复次数与版本矩阵见 [06-results-log.md](docs/06-results-log.md)。
@@ -49,7 +52,18 @@ AI-Infra-Reports/
 │   ├── 03-capacity-report.md      # 主报告（容量/延迟/成本）
 │   ├── 04-quantization-report.md  # AWQ 4bit 评估
 │   ├── 05-quality-eval.md         # 质量对比
-│   └── 06-results-log.md          # 原始实验日志与版本矩阵
+│   ├── 06-results-log.md          # 原始实验日志与版本矩阵
+│   ├── 07-observability.md        # 可观测性：架构/面板/告警/演练记录
+│   └── img/                       # 演练截图
+├── monitoring/                    # Prometheus + Grafana + Alertmanager + GPU exporter
+│   ├── install.sh / stop.sh       # 一键部署 / 停止
+│   ├── prometheus.yml             # 抓取 vLLM(8000)、GPU exporter(9101)
+│   ├── alert_rules.yml            # SLO 告警规则
+│   ├── alertmanager.yml           # 告警路由到 webhook
+│   ├── gpu_exporter.py            # nvidia-smi → Prometheus 指标
+│   ├── webhook_receiver.py        # 告警落地到 alert.log
+│   ├── drill.sh                   # 告警演练：持续压测 >1 分钟
+│   └── grafana/                   # datasource + dashboard 自动加载
 ├── scripts/
 │   ├── bench.py                   # 异步压测（SSE 流式，TTFT/TPOT/吞吐）
 │   ├── monitor.sh                 # GPU / vLLM 指标采样
@@ -81,6 +95,7 @@ AI-Infra-Reports/
 | AWQ 吞吐无收益 | `data/awq_shared.csv`、`data/unique_prompt_compare.csv` |
 | 质量无显著退化 | `data/quality.csv`、`data/quality-compare.md` |
 | 成本 3 倍差 | `data/cost.csv` |
+| 可观测性与告警闭环 | `docs/07-observability.md`、`monitoring/` |
 
 ## 复现
 
@@ -112,6 +127,10 @@ python scripts/compare.py eval_fp16.json eval_awq.json --labels FP16 AWQ
 
 # 7. 出图（在仓库根目录执行）
 python scripts/make_charts.py
+
+# 8. 可观测性（见 monitoring/README.md）
+scp -P <端口> -r monitoring root@<host>:/root/autodl-tmp/
+# 服务器上: bash monitoring/install.sh，SSH 隧道后打开 Grafana :3000 (admin/admin)
 ```
 
 ## 环境版本矩阵
