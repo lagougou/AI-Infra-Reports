@@ -82,7 +82,7 @@ flashinfer 的 JIT 缺 `curand.h`，最后通过 `VLLM_USE_FLASHINFER_SAMPLER=0`
 
 - GPU 利用率：负载期间 **100%**
 - 功耗：**411W**（TDP 425W），SM 频率 2760 → 2670 MHz
-- KV Cache 使用率：**最高只有 3.2%**
+- KV Cache 使用率：**最高只有 3.2%**（共享 prompt 场景）
 - 放开 `max_num_seqs=512` 后，256 并发吞吐没有回升（8814 vs 8928）
 
 **瓶颈是 HBM 带宽**（decode 每 token 都要读一遍权重），不是调度、不是 KV 容量、不是 CPU。
@@ -183,7 +183,7 @@ Maximum concurrency for 8,192 tokens per request: 69.11x
 ## 6. 五条可复用的压测教训
 
 1. **压测结论高度依赖负载假设**：同一脚本、同一张卡，prompt 分布不同 → 吞吐差 3 倍。
-2. **共享 prompt 会让 prefix caching "作弊"**：KV 使用率被低估（看到 3.2%，真实约 48%）。
+2. **共享 prompt 会让 prefix caching "作弊"**：KV 使用率被低估（共享 prompt 3.2%；唯一 prompt、c=192 约 15%）。
 3. **必须重复测量**：单次可能差 8%，3 次后波动降到 0.4–2.2%。
 4. **P99 需要足够样本**：每档几百请求时 P99 只落几个样本，抖动大；报告 p95 或加大样本量。
 5. **跨模型对比别用 tokens/s**：输出长度不同（AWQ 71 vs FP16 78 token）会让结论反转，改用 req/s。

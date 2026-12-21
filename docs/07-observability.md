@@ -121,7 +121,21 @@ bash /root/autodl-tmp/monitoring/drill.sh
 
 ### drill 期间面板读数
 
-![drill 期间面板](img/drill-dashboard.jpg)
+![drill 延迟面板](img/drill-dashboard.jpg)
+![drill 吞吐面板](img/drill-throughput.jpg)
+![drill GPU 面板](img/drill-gpu.jpg)
+
+除了延迟之外，吞吐与资源侧的数据也完整对上了（4 轮唯一 prompt、并发 192）：
+
+| 指标 | drill 期间 |
+|---|---|
+| QPS | 峰值 ~35 req/s |
+| Output tokens/s | 峰值 ~2.4k |
+| Prompt tokens/s | 峰值 ~15k |
+| Running / Waiting | running ~180；waiting 尖峰 ~130 |
+| KV cache usage | ~10–15% |
+| Preemptions | 0 |
+| GPU memory / power / temp / clock | 23.4 / 24 GiB；~330W；~60°C；2.5GHz |
 
 | 指标 | drill 期间 | 对标之前基准 |
 |---|---|---|
