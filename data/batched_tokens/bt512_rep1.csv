@@ -1,0 +1,2 @@
+concurrency,requests,ok,err,ttft_p50_ms,ttft_p99_ms,tpot_p50_ms,tpot_p99_ms,e2e_p50_ms,req_per_s,output_tokens,tokens_per_s,prompt_tokens_avg,input_tokens_per_s,itl_p50_ms,itl_p99_ms
+192,768,768,0,3618.8,5718.4,33.0,33.3,6157.9,30.39,59919,2370.7,434.9,13213.9,33.0,99.4

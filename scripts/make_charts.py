@@ -247,6 +247,44 @@ def main():
         value_fmt="{:.0f}",
     )
 
+    # 7) max_num_batched_tokens 扫描（唯一 prompt，c=192）
+    rows = load_csv("data/batched_tokens_summary.csv")
+    bxs = [int(r["budget"]) for r in rows]
+    draw_line(
+        "charts/fig7_budget_throughput.png",
+        "Throughput vs max_num_batched_tokens — unique prompt, c=192",
+        "max_num_batched_tokens (log2 scale)",
+        bxs,
+        [{"name": "output tokens/s",
+          "xs": bxs,
+          "ys": [float(r["tokens_per_s"]) for r in rows]}],
+        logx=True,
+    )
+    draw_line(
+        "charts/fig8_budget_ttft.png",
+        "TTFT vs max_num_batched_tokens",
+        "max_num_batched_tokens (log2 scale)",
+        bxs,
+        [
+            {"name": "TTFT p50 (ms)", "xs": bxs, "ys": [float(r["ttft_p50_ms"]) for r in rows]},
+            {"name": "TTFT p99 (ms)", "xs": bxs, "ys": [float(r["ttft_p99_ms"]) for r in rows]},
+        ],
+        logx=True,
+    )
+    draw_line(
+        "charts/fig9_budget_tpot_itl.png",
+        "TPOT / ITL vs max_num_batched_tokens",
+        "max_num_batched_tokens (log2 scale)",
+        bxs,
+        [
+            {"name": "TPOT p50 (ms)", "xs": bxs, "ys": [float(r["tpot_p50_ms"]) for r in rows]},
+            {"name": "TPOT p99 (ms)", "xs": bxs, "ys": [float(r["tpot_p99_ms"]) for r in rows]},
+            {"name": "ITL p50 (ms)", "xs": bxs, "ys": [float(r["itl_p50_ms"]) for r in rows]},
+            {"name": "ITL p99 (ms)", "xs": bxs, "ys": [float(r["itl_p99_ms"]) for r in rows]},
+        ],
+        logx=True,
+    )
+
 
 if __name__ == "__main__":
     main()

@@ -24,6 +24,7 @@
 | 成本 | 0.058 元（共享 prompt）~ 0.201 元（唯一 prompt）/ 百万输出 token |
 | 关键教训 | 同一张卡、同一个模型，**只改 prompt 分布，吞吐与成本差 3 倍** |
 | 可观测性 | Prometheus 3.17 + Grafana 11.3 + Alertmanager 0.35；18 个面板；压测演练触发 TTFT/TPOT/ITL 三条告警并正常 resolved |
+| 调度预算 | `max_num_batched_tokens` 512→8192：吞吐 2369→3010 t/s（+27%），TTFT p99 5729→3854 ms，ITL p99 99→377 ms；512 换流式平滑，8192 换吞吐/尾延迟，**无单一最优** |
 
 ## 实验过程
 
@@ -37,6 +38,7 @@
 | 5 | AWQ 4bit 评估 | 吞吐无收益，容量 +25% | [04-quantization-report.md](docs/04-quantization-report.md) |
 | 6 | 质量对比（20 题） | FP16 15/20，AWQ 16/20，错误同源 | [05-quality-eval.md](docs/05-quality-eval.md) |
 | 7 | 可观测性与告警演练 | 18 个面板；唯一 prompt 高并发触发 TTFT/TPOT/ITL 3 条告警，90s 后 resolved | [07-observability.md](docs/07-observability.md) |
+| 8 | chunked prefill 预算扫描 | 512→8192：吞吐 +27%、TTFT p99 −33%，但 ITL p99 99→377ms（非单调权衡） | [08-scheduling.md](docs/08-scheduling.md) |
 
 详细指标定义、实验设计与测量陷阱见 [02-benchmark-protocol.md](docs/02-benchmark-protocol.md)；
 全部原始数据、重复次数与版本矩阵见 [06-results-log.md](docs/06-results-log.md)。
@@ -54,6 +56,7 @@ AI-Infra-Reports/
 │   ├── 05-quality-eval.md         # 质量对比
 │   ├── 06-results-log.md          # 原始实验日志与版本矩阵
 │   ├── 07-observability.md        # 可观测性：架构/面板/告警/演练记录
+│   ├── 08-scheduling.md           # chunked prefill 预算扫描（TTFT/TPOT/ITL 权衡）
 │   └── img/                       # 演练截图
 ├── monitoring/                    # Prometheus + Grafana + Alertmanager + GPU exporter
 │   ├── install.sh / stop.sh       # 一键部署 / 停止
@@ -70,6 +73,7 @@ AI-Infra-Reports/
 │   ├── eval.py                    # 20 题质量评测（自动判分）
 │   ├── compare.py                 # 两模型结果对比（输出 Markdown）
 │   ├── make_charts.py             # 从 data/*.csv 生成图表
+│   ├── run_batched_tokens_sweep.sh # 预算扫描：逐档重启 vLLM + bench
 │   └── start_vllm.sh              # 服务启动脚本（含必需环境变量）
 ├── data/
 │   ├── evalset.json               # 20 题评测集
@@ -79,7 +83,9 @@ AI-Infra-Reports/
 │   ├── kv_capacity.csv            # KV 容量对比
 │   ├── cost.csv                   # 成本对比
 │   ├── quality.csv                # 质量分类通过统计
-│   └── quality-compare.md         # 质量逐题对比表
+│   ├── quality-compare.md         # 质量逐题对比表
+│   ├── batched_tokens_summary.csv # 调度预算汇总
+│   └── batched_tokens/            # 8 个原始 CSV（4 预算 × 2 重复）
 └── charts/                        # 报告用图（PNG）
 ```
 
@@ -96,6 +102,7 @@ AI-Infra-Reports/
 | 质量无显著退化 | `data/quality.csv`、`data/quality-compare.md` |
 | 成本 3 倍差 | `data/cost.csv` |
 | 可观测性与告警闭环 | `docs/07-observability.md`、`monitoring/` |
+| 调度预算影响 | `data/batched_tokens_summary.csv`、`data/batched_tokens/` |
 
 ## 复现
 
@@ -131,6 +138,10 @@ python scripts/make_charts.py
 # 8. 可观测性（见 monitoring/README.md）
 scp -P <端口> -r monitoring root@<host>:/root/autodl-tmp/
 # 服务器上: bash monitoring/install.sh，SSH 隧道后打开 Grafana :3000 (admin/admin)
+
+# 9. 调度预算扫描（见 docs/08-scheduling.md）
+# 会逐档重启 vLLM；建议先 stop monitoring，跑完再启动
+bash scripts/run_batched_tokens_sweep.sh
 ```
 
 ## 环境版本矩阵
