@@ -43,6 +43,9 @@
 详细指标定义、实验设计与测量陷阱见 [02-benchmark-protocol.md](docs/02-benchmark-protocol.md)；
 全部原始数据、重复次数与版本矩阵见 [06-results-log.md](docs/06-results-log.md)。
 
+**vLLM 原理补课**：6 周循序渐进计划见 [09-vllm-learning-plan.md](docs/09-vllm-learning-plan.md)，
+第 1 周笔记模板见 [09-01-architecture.md](docs/09-01-architecture.md)。
+
 ## 仓库结构
 
 ```
@@ -57,6 +60,8 @@ AI-Infra-Reports/
 │   ├── 06-results-log.md          # 原始实验日志与版本矩阵
 │   ├── 07-observability.md        # 可观测性：架构/面板/告警/演练记录
 │   ├── 08-scheduling.md           # chunked prefill 预算扫描（TTFT/TPOT/ITL 权衡）
+│   ├── 09-vllm-learning-plan.md   # 6 周 vLLM 原理补课计划
+│   ├── 09-01-architecture.md      # Week 1 笔记模板（架构 + KV Cache）
 │   └── img/                       # 演练截图
 ├── monitoring/                    # Prometheus + Grafana + Alertmanager + GPU exporter
 │   ├── install.sh / stop.sh       # 一键部署 / 停止
