@@ -81,7 +81,8 @@ AI-Infra-Reports/
 │   ├── eval.py                    # 20 题质量评测（自动判分）
 │   ├── compare.py                 # 两模型结果对比（输出 Markdown）
 │   ├── make_charts.py             # 从 data/*.csv 生成图表
-│   ├── run_batched_tokens_sweep.sh # 预算扫描：逐档重启 vLLM + bench
+│   ├── run_batched_tokens_sweep.sh # 预算扫描：逐档重启 vLLM + bench（LOG_ITER=1 开迭代日志）
+│   ├── analyze_iteration_logs.py  # 解析 --enable-logging-iteration-details 日志
 │   ├── run_prefix_cache_ab.sh     # prefix caching 开/关 A/B 实验
 │   └── start_vllm.sh              # 服务启动脚本（含必需环境变量）
 ├── data/

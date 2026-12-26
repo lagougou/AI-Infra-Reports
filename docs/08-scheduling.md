@@ -115,10 +115,11 @@ vLLM v1 使用 chunked prefill：一个调度步里可以同时处理若干 pref
 - **大预算**（8192）：prefill 块大、完成快 → 吞吐高、TTFT p99 低；但大 prefill 步会周期性
   阻塞 decode → ITL 长尾（p99 377ms）。ITL p50 很低说明大部分步仍然很快。
 - **1536→2048 的 ITL p50 断崖**、以及 1024–1536 的 TPOT 高原目前还没有机制解释。
-  一个待查方向：vLLM v1 调度器先安排 running decode、再用剩余 token 预算做 prefill；
-  SchedulerConfig 里有 `max_num_partial_prefills`（默认 1）等"允许多少个部分 prefill"
-  的参数。预算跨过能放下 3→4 个完整 prompt 的门槛时，部分 prefill 的调度模式可能改变。
-  需要读 `vllm/v1/core/sched/scheduler.py`，或对这个参数做一次对照实验。
+  已核对 vLLM 0.26.0 源码：scheduler 没有 `decode phase / prefill phase` 之分——每一步先调度
+  running，再用剩余 token budget 从 waiting 里填 prefill；`long_prefill_token_threshold`
+  默认 0（不设上限）。`max_num_partial_prefills` 在 v0.26 的 SchedulerConfig/CLI 里存在，
+  但在 `vllm/v1/core/sched/scheduler.py` 里**没有被使用**（只在 config/arg_utils 命中）。
+  所以先不靠这个参数解释，下一步用 iteration-details 日志看调度模式的组合（见 §9）。
 - **测量注意**：本 bench 的 ITL 是从 SSE `content` chunk 的到达时间算的，不等于严格逐 token 间隔。
   p50 的跳变更敏感于 chunk 打包方式；在把断崖当成调度结论前，最好用 vLLM 服务端
   `vllm:inter_token_latency_seconds` 指标再核对。
@@ -168,10 +169,29 @@ bash /root/autodl-tmp/monitoring/install.sh
 
 ## 8. 未解问题
 
-- **1536→2048 的 ITL p50 断崖、1024–1536 的 TPOT 高原**：需要读 scheduler 源码，或测试
-  `max_num_partial_prefills` / 在 1536–2048 之间再加密采样（如 1600/1792）。
+- **1536→2048 的 ITL p50 断崖、1024–1536 的 TPOT 高原**：先在 1536–2048 之间加密采样
+  （1600/1664/1792/1920），再用 `--enable-logging-iteration-details` 看每一步的
+  context/generation 请求与 token 构成（见 §9）。
 - 为什么 TTFT **p50** 在 1280/1536 波动 18%？调度相位还是测量噪声？需要更多重复。
-- 默认配置的预算究竟是多少？此前默认服务在唯一 prompt、c=192 的结果
-  （~2.8k t/s、TTFT p50 ~1.07s、TPOT ~54ms）接近 2048 档；
-  可用默认服务日志里的 `Chunked prefill is enabled with max_num_batched_tokens=` 行确认。
+- 默认配置的预算：v0.26.0 的 `vllm/engine/arg_utils.py` 对 <70GiB GPU 的
+  `UsageContext.OPENAI_API_SERVER` 设 **默认 max_num_batched_tokens=2048、max_num_seqs=256**。
+  这也解释了此前默认服务结果（~2.8k t/s、TTFT p50 ~1.07s、TPOT ~54ms）与 2048 档接近。
 - 预热时间、随机到达率、更长 prompt、更高并发、AWQ 下的结论是否保持？未测。
+
+## 9. 源码核对（vLLM 0.26.0）
+
+- 默认值：`vllm/engine/arg_utils.py` 中，设备显存 <70GiB 且 usage=OpenAI API server 时，
+  `default_max_num_batched_tokens=2048`、`default_max_num_seqs=256`。
+  （H100/等 ≥70GiB 卡才用 8192/1024。）
+- `SchedulerConfig.long_prefill_token_threshold` 默认 0 = 不限制。
+  `max_num_partial_prefills` / `max_long_partial_prefills` 在 v0.26 的调度器里没有使用。
+- `Scheduler.schedule()` 中每个请求由 `num_computed_tokens` 与 `num_tokens_with_spec`
+  的差决定本轮 token 数：先调度 running 请求，再用剩余 `token_budget` 从 waiting 里
+  取新请求，`num_new_tokens = min(remaining_prompt, token_budget)`，因此新请求可以被分块；
+  waiting 的准入受 token budget、`max_num_seqs`、KV blocks 约束。
+- **诊断开关**：`--enable-logging-iteration-details` 会打印每一步：
+  `Iteration(n): X context requests, Y context tokens, Z generation requests, W generation tokens, iteration elapsed time: ... ms`
+  可以统计"纯 decode 步"（context tokens=0）占比、每步 prefill token 数，验证
+  1536/2048 的差异是不是调度组成变化。扫描脚本已支持 `LOG_ITER=1` 开启该日志；
+  解析脚本：`scripts/analyze_iteration_logs.py`。
+- 源码：`vllm/engine/arg_utils.py`、`vllm/v1/core/sched/scheduler.py`、`vllm/v1/metrics/loggers.py`。

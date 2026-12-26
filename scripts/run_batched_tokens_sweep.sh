@@ -6,6 +6,7 @@
 #
 # 用法: bash run_batched_tokens_sweep.sh
 # 可覆盖变量: BUDGETS="512 1024 2048 8192" REPEATS=2 CONCURRENCY=192 MAX_TOKENS=128
+#             LOG_ITER=1 (加 --enable-logging-iteration-details，每步打 context/generation 详情)
 set -euo pipefail
 
 ROOT=${ROOT:-/root/autodl-tmp}
@@ -18,6 +19,7 @@ CONCURRENCY=${CONCURRENCY:-192}
 MAX_TOKENS=${MAX_TOKENS:-128}
 PROMPT_CHARS=${PROMPT_CHARS:-800}
 REPEATS=${REPEATS:-2}
+LOG_ITER=${LOG_ITER:-0}
 BUDGETS=${BUDGETS:-"512 1024 2048 8192"}
 PORT=${PORT:-8000}
 LOG_DIR="$ROOT/logs"
@@ -77,6 +79,9 @@ start_vllm() {
   local args=(--model "$MODEL" --served-model-name "$served" --port "$PORT" --max-model-len 8192)
   if [ -n "$bt" ]; then
     args+=(--max-num-batched-tokens "$bt")
+    if [ "$LOG_ITER" = "1" ]; then
+      args+=(--enable-logging-iteration-details)
+    fi
   fi
   nohup "$PY" -m vllm.entrypoints.openai.api_server "${args[@]}" \
     > "$LOG_DIR/vllm_bt_${tag}.log" 2>&1 &
