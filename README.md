@@ -101,6 +101,7 @@ AI-Infra-Reports/
 │   ├── batched_tokens_fine/            # 细扫原始数据（5 档 × 2）
 │   ├── batched_tokens_cliff_summary.csv # 断崖加密扫描汇总（6 档）
 │   ├── batched_tokens_cliff/           # 断崖加密原始数据（6 档 × 2）
+│   ├── batched_tokens_iter/            # iteration-details 诊断的 bench CSV（1 次）
 │   ├── prefix_cache_ab_summary.csv # prefix caching A/B 汇总
 │   └── prefix_cache_ab/           # 4 个原始 CSV + 4 个 metrics 文件
 └── charts/                        # 报告用图（PNG）

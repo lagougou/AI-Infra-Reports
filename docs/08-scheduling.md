@@ -114,6 +114,34 @@ vLLM v1 使用 chunked prefill：一个调度步里可以同时处理若干 pref
 ![ITL / TPOT 断崖加密](../charts/fig10_budget_cliff_itl.png)
 ![吞吐断崖加密](../charts/fig11_budget_cliff_throughput.png)
 
+### 3.5 B：iteration-details 诊断（1664/1792/2048，每档 1 次，`LOG_ITER=1`）
+
+B 的 bench 结果与 A 一致：吞吐 2863/2880/2920 t/s，ITL p50 **78.5 / 36.9 / 20.8 ms**，
+TPOT p50 59.3/59.4/56.4 ms，TTFT p99 4195/4195/4052 ms。日志的逐步统计：
+
+| budget | iterations | pure-decode 步占比 | pure-decode 按 generation token 加权 | ctx 步占比 | ctx token 中位 | ctx 请求中位 | gen token 中位 | pure 步 gen token 中位 | ctx 步 gen token 中位 | pure 连续段 中位/p90/max | ctx 连续段 中位/max |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 1664 | 542 | 59.4% | **44.6%** | 40.6% | 1493 | 5 | 157 | 18.5 | 171 | 32 / 78 / 78 | 53 / 55 |
+| 1792 | 566 | 63.4% | **48.5%** | 36.6% | 1619 | 5 | 147 | 1.0 | 173 | 20 / 78 / 78 | 1 / 51 |
+| 2048 | 557 | 67.7% | **55.3%** | 32.3% | 1880 | 5 | 165 | 24.0 | 167 | 22 / 78 / 78 | 1 / 44 |
+
+`ctx_only` 步（有 context、无 generation）只占 0.5–0.6%。
+
+**怎么读：**
+
+- 按 generation token 加权的 pure-decode 占比 **44.6% → 48.5% → 55.3%**，在 1792→2048 之间越过 50%；
+  这与 ITL p50 中位数在 2048 降到 20.8 ms 的方向一致。
+- 含 context 的步更少，但每一步更重：ctx token 中位 1493→1880；ctx 请求中位始终是 5。
+- **但 pure-decode 步并不都是"整批 decode"**：其 gen token 中位只有 18.5 / 1 / 24，
+  而 ctx 步的 gen token 中位有 171/173/167。也就是说这些"0 context"步往往很小。
+- `pure 连续段 max = 78` 恰好等于平均输出长度 78，提示这里混入了 **closed-loop 压测的波次效应**：
+  192 个等长请求基本同时在跑，全部 admit 后不再有新请求 → 进入纯 decode 直到这一波完成。
+  因此不能把它直接解释成生产流量的调度行为；需要看每一步的真实顺序（下一步）。
+- `iter_ms_med≈4ms` 不是整步 GPU 耗时（TPOT 约 55ms），不要拿它解释 TPOT。
+
+下一步需要原始日志的逐步序列（例如 1664 的 53 步连续 ctx 段之后是否紧接 pure 段），
+`data/batched_tokens_iter/` 只存了 bench CSV；完整日志在公司/服务器上，scp 到本地后再分析。
+
 ## 4. 观察（把三轮放在一起）
 
 1. **吞吐整体上升**：512→8192 为 2369→3010 t/s（+27%）；细扫 640→1536 为 2462→2812（+14%）。
