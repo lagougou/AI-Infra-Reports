@@ -98,7 +98,7 @@ for r in $(seq 1 "$REPEATS"); do
     fi
 
     echo "==> prefix_cache=$arm rep=$r (served=$served)"
-    start_server "$served" "vllm_pc_${arm}.log" "${extra[@]}"
+    start_server "$served" "vllm_pc_${arm}_rep${r}.log" "${extra[@]}"
 
     "$PY" "$BENCH" --model "$served" \
       --concurrency "$CONCURRENCY" --max-tokens "$MAX_TOKENS" \
