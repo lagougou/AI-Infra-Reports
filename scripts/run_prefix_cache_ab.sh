@@ -79,7 +79,8 @@ start_server() {
 }
 
 # 预检：确认关闭 prefix caching 的开关存在（不同版本名字可能不同）
-if ! "$PY" -m vllm.entrypoints.openai.api_server --help 2>&1 | grep -q -- "$(echo "$PREFIX_OFF_FLAG" | sed 's/^-*//')"; then
+HELP_TEXT=$("$PY" -m vllm.entrypoints.openai.api_server --help 2>&1 || true)
+if ! grep -qF -- "$PREFIX_OFF_FLAG" <<< "$HELP_TEXT"; then
   echo "WARN: did not find prefix flag '$PREFIX_OFF_FLAG' in --help; check flag name and set PREFIX_OFF_FLAG"
   exit 1
 fi
