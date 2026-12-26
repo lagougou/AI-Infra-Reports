@@ -25,6 +25,7 @@
 | 关键教训 | 同一张卡、同一个模型，**只改 prompt 分布，吞吐与成本差 3 倍** |
 | 可观测性 | Prometheus 3.17 + Grafana 11.3 + Alertmanager 0.35；18 个面板；压测演练触发 TTFT/TPOT/ITL 三条告警并正常 resolved |
 | 调度预算 | `max_num_batched_tokens` 512→8192：吞吐 2369→3010 t/s（+27%），TTFT p99 5729→3854 ms，ITL p99 99→377 ms；512 换流式平滑，8192 换吞吐/尾延迟，**无单一最优** |
+| prefix caching A/B | 同一共享 prompt、只关开关：吞吐 9446→2914 t/s（−69%），TTFT p99 702→4102 ms（5.84×），prefix cache 命中率 98%→0 |
 
 ## 实验过程
 
@@ -39,6 +40,7 @@
 | 6 | 质量对比（20 题） | FP16 15/20，AWQ 16/20，错误同源 | [05-quality-eval.md](docs/05-quality-eval.md) |
 | 7 | 可观测性与告警演练 | 18 个面板；唯一 prompt 高并发触发 TTFT/TPOT/ITL 3 条告警，90s 后 resolved | [07-observability.md](docs/07-observability.md) |
 | 8 | chunked prefill 预算扫描 | 512→8192：吞吐 +27%、TTFT p99 −33%，但 ITL p99 99→377ms（非单调权衡） | [08-scheduling.md](docs/08-scheduling.md) |
+| 9 | prefix caching 严格 A/B | 同 prompt 开关级验证：吞吐 3.24×、TTFT p99 5.84×、TPOT p50 3.62×；命中率 98%→0 | [10-prefix-cache-ab.md](docs/10-prefix-cache-ab.md) |
 
 详细指标定义、实验设计与测量陷阱见 [02-benchmark-protocol.md](docs/02-benchmark-protocol.md)；
 全部原始数据、重复次数与版本矩阵见 [06-results-log.md](docs/06-results-log.md)。
@@ -62,6 +64,7 @@ AI-Infra-Reports/
 │   ├── 08-scheduling.md           # chunked prefill 预算扫描（TTFT/TPOT/ITL 权衡）
 │   ├── 09-vllm-learning-plan.md   # 6 周 vLLM 原理补课计划
 │   ├── 09-01-architecture.md      # Week 1 笔记模板（架构 + KV Cache）
+│   ├── 10-prefix-cache-ab.md      # prefix caching 开关级 A/B 对照
 │   └── img/                       # 演练截图
 ├── monitoring/                    # Prometheus + Grafana + Alertmanager + GPU exporter
 │   ├── install.sh / stop.sh       # 一键部署 / 停止
@@ -91,7 +94,9 @@ AI-Infra-Reports/
 │   ├── quality.csv                # 质量分类通过统计
 │   ├── quality-compare.md         # 质量逐题对比表
 │   ├── batched_tokens_summary.csv # 调度预算汇总
-│   └── batched_tokens/            # 8 个原始 CSV（4 预算 × 2 重复）
+│   ├── batched_tokens/            # 8 个原始 CSV（4 预算 × 2 重复）
+│   ├── prefix_cache_ab_summary.csv # prefix caching A/B 汇总
+│   └── prefix_cache_ab/           # 4 个原始 CSV + 4 个 metrics 文件
 └── charts/                        # 报告用图（PNG）
 ```
 
@@ -109,6 +114,7 @@ AI-Infra-Reports/
 | 成本 3 倍差 | `data/cost.csv` |
 | 可观测性与告警闭环 | `docs/07-observability.md`、`monitoring/` |
 | 调度预算影响 | `data/batched_tokens_summary.csv`、`data/batched_tokens/` |
+| prefix caching 的因果确认 | `data/prefix_cache_ab_summary.csv`、`data/prefix_cache_ab/`、`docs/10-prefix-cache-ab.md` |
 
 ## 复现
 
@@ -148,6 +154,10 @@ scp -P <端口> -r monitoring root@<host>:/root/autodl-tmp/
 # 9. 调度预算扫描（见 docs/08-scheduling.md）
 # 会逐档重启 vLLM；建议先 stop monitoring，跑完再启动
 bash scripts/run_batched_tokens_sweep.sh
+
+# 10. prefix caching 开关级 A/B（见 docs/10-prefix-cache-ab.md）
+# 同一共享 prompt，on/off 交替重启；先 stop monitoring，跑完再启动
+bash scripts/run_prefix_cache_ab.sh
 ```
 
 ## 环境版本矩阵

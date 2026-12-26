@@ -130,6 +130,8 @@ flashinfer 的 JIT 缺 `curand.h`，最后通过 `VLLM_USE_FLASHINFER_SAMPLER=0`
 
 **Prefix caching 在这个负载下值 3.1 倍吞吐。** 如果业务上统一 system prompt，这笔收益是实打实的。
 
+> 后续在同一共享 prompt 下做了开关级 A/B（`--no-enable-prefix-caching`），确认这 3.1 倍来自 prefix caching：见 [10-prefix-cache-ab.md](10-prefix-cache-ab.md)。
+
 ### 4.2 成本
 
 | 场景 | 每百万输出 token 成本（1.88 元/h 折算） |

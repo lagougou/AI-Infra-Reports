@@ -113,6 +113,8 @@ Qwen2.5-3B (bf16): 2 × 36 × 2 × 128 × 2 = 36,864 B = 36 KB
 
 结论：**共享前缀时 prefix caching 把 800 字符的 prefill 只算一次，吞吐差约 3.1 倍。**
 
+> 同一 prompt 的开关级 A/B（on vs `--no-enable-prefix-caching`）见 [10-prefix-cache-ab.md](10-prefix-cache-ab.md)：吞吐 3.24×，命中率 97.99%。
+
 ### 3.3 指标怎么读
 
 - `vllm:prefix_cache_queries_total` / `vllm:prefix_cache_hits_total`

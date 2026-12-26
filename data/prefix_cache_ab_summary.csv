@@ -1,0 +1,3 @@
+arm,reps,tokens_per_s,req_per_s,ttft_p50_ms,ttft_p99_ms,tpot_p50_ms,tpot_p99_ms,e2e_p50_ms,itl_p50_ms,itl_p99_ms,prefix_cache_hits,prefix_cache_queries,hit_rate,cost_per_million_tokens
+on,2,9446.2,119.99,353.3,702.0,15.0,18.1,1579.9,13.0,53.5,319904,326480,0.9799,0.0553
+off,2,2913.7,37.34,890.7,4102.2,54.4,62.6,5104.5,16.8,303.1,0,0,0.0,0.1792
