@@ -138,11 +138,12 @@ TPOT p50 59.3/59.4/56.4 ms，TTFT p99 4195/4195/4052 ms。日志的逐步统计�
 - 按 generation token 加权的 pure-decode 占比 **44.6% → 48.5% → 55.3%**，在 1792→2048 之间越过 50%；
   这与 ITL p50 中位数在 2048 降到 20.8 ms 的方向一致。
 - 含 context 的步更少，但每一步更重：ctx token 中位 1493→1880；ctx 请求中位始终是 5。
-- **但 pure-decode 步并不都是"整批 decode"**：其 gen token 中位只有 18.5 / 1 / 24，
-  而 ctx 步的 gen token 中位有 171/173/167。也就是说这些"0 context"步往往很小。
-- `pure 连续段 max = 78` 恰好等于平均输出长度 78，提示这里混入了 **closed-loop 压测的波次效应**：
-  192 个等长请求基本同时在跑，全部 admit 后不再有新请求 → 进入纯 decode 直到这一波完成。
-  因此不能把它直接解释成生产流量的调度行为；需要看每一步的真实顺序（下一步）。
+- 初版看到 pure-decode 步的 gen token 中位很小、run max=78，曾怀疑是 closed-loop 波次效应。
+  但日志前 60 行显示：**这是 bench 的 warmup**——Iteration 0 是 `1 context request, 424 tokens`，
+  Iteration 1–59 全是 `1 generation request, 1 generation token`，即每个 warmup 请求以 1 token/步
+  解码。上面表格未剔除这 2 个 warmup，所以 pure 步占比、pure 步 gen-token 中位与 run length 都
+  被这些小步抬高了；**等重算后再下结论**（token 加权的 pure 占比受影响很小，因为 warmup 总共
+  只有约 156 个 generation token）。
 - `iter_ms_med≈4ms` 不是整步 GPU 耗时（TPOT 约 55ms），不要拿它解释 TPOT。
 
 下一步需要原始日志的逐步序列（例如 1664 的 53 步连续 ctx 段之后是否紧接 pure 段），
