@@ -57,7 +57,27 @@ def q(values, p):
     return s[k]
 
 
-def summarize(path: Path):
+def strip_warmup(iters):
+    """Drop the bench's leading warmup iterations.
+
+    `bench.py` sends args.warmup (default 2) sequential single requests before
+    the measured run. They share the un-prefixed prompt (424 tokens), so each
+    appears as one 424-token context iteration followed by one-token decode
+    iterations. The measured requests carry a random prefix (~435 tokens).
+    Skip until the first iteration that is not part of that single-request
+    pattern: a different context token count, >1 context request, or >1
+    generation token.
+    """
+    ref = next((x[1] for x in iters if x[1] > 0), None)
+    if ref is None:
+        return iters, 0
+    for i, x in enumerate(iters):
+        if x[1] not in (0, ref) or x[0] > 1 or x[3] > 1:
+            return iters[i:], i
+    return iters, 0
+
+
+def summarize(path: Path, include_warmup=False):
     text = path.read_text(errors="ignore")
     iters = []
     for m in ITER_RE.finditer(text):
@@ -69,6 +89,13 @@ def summarize(path: Path):
         if ctx_tok + gen_tok == 0:
             continue
         iters.append((ctx_req, ctx_tok, gen_req, gen_tok, float(ms)))
+
+    if not include_warmup:
+        all_n = len(iters)
+        iters, skipped = strip_warmup(iters)
+        if skipped:
+            print(f"[warmup] {path.name}: skipped {skipped}/{all_n} leading iterations",
+                  file=sys.stderr)
 
     budget = budget_of(path, text)
     if not iters:
@@ -136,13 +163,14 @@ def summarize(path: Path):
 
 
 def main():
-    paths = [Path(p) for p in sys.argv[1:]]
+    include_warmup = "--include-warmup" in sys.argv[1:]
+    paths = [Path(p) for p in sys.argv[1:] if not p.startswith("--")]
     if not paths:
         print(__doc__)
         sys.exit(1)
     rows = []
     for p in paths:
-        r = summarize(p)
+        r = summarize(p, include_warmup=include_warmup)
         if r:
             rows.append(r)
     if len(rows) > 1:

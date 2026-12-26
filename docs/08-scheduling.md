@@ -116,6 +116,12 @@ vLLM v1 使用 chunked prefill：一个调度步里可以同时处理若干 pref
 
 ### 3.5 B：iteration-details 诊断（1664/1792/2048，每档 1 次，`LOG_ITER=1`）
 
+> ⚠️ 更正（2026-12-26 晚）：日志前 60 行显示 vLLM 日志**从 bench 的 warmup 开始**——
+> 每次 warmup 是 1 个 424-token 的 context 步，后面跟一串 `1 generation request, 1 generation token`
+> 的 decode 步。下面的"初版"统计**没有剔除 warmup**，所以 pure-decode 步占比、pure 步的
+> gen-token 中位和 pure run length 被这些小步抬高；正文的判断需要等重算后替换。
+> analyzer 现已默认跳过 warmup（`--include-warmup` 可保留旧行为）。
+
 B 的 bench 结果与 A 一致：吞吐 2863/2880/2920 t/s，ITL p50 **78.5 / 36.9 / 20.8 ms**，
 TPOT p50 59.3/59.4/56.4 ms，TTFT p99 4195/4195/4052 ms。日志的逐步统计：
 
