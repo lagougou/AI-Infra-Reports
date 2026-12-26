@@ -247,12 +247,12 @@ def main():
         value_fmt="{:.0f}",
     )
 
-    # 7) max_num_batched_tokens 扫描（唯一 prompt，c=192）
-    rows = load_csv("data/batched_tokens_summary.csv")
+    # 7) max_num_batched_tokens 扫描（唯一 prompt，c=192；粗扫 + 细扫，两个 session）
+    rows = load_csv("data/batched_tokens_all_summary.csv")
     bxs = [int(r["budget"]) for r in rows]
     draw_line(
         "charts/fig7_budget_throughput.png",
-        "Throughput vs max_num_batched_tokens — unique prompt, c=192",
+        "Throughput vs max_num_batched_tokens — unique prompt, c=192 (2 sessions)",
         "max_num_batched_tokens (log2 scale)",
         bxs,
         [{"name": "output tokens/s",
@@ -262,7 +262,7 @@ def main():
     )
     draw_line(
         "charts/fig8_budget_ttft.png",
-        "TTFT vs max_num_batched_tokens",
+        "TTFT vs max_num_batched_tokens (2 sessions)",
         "max_num_batched_tokens (log2 scale)",
         bxs,
         [
@@ -273,7 +273,7 @@ def main():
     )
     draw_line(
         "charts/fig9_budget_tpot_itl.png",
-        "TPOT / ITL vs max_num_batched_tokens",
+        "TPOT / ITL vs max_num_batched_tokens (2 sessions)",
         "max_num_batched_tokens (log2 scale)",
         bxs,
         [

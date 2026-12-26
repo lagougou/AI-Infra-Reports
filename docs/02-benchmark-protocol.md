@@ -53,7 +53,7 @@ python scripts/bench.py \
 | E5 | AWQ 容量/吞吐 | 量化收益评估 | AWQ 共享 prompt；c=96…192 × 3 | `../data/awq_shared.csv` |
 | E6 | 质量对比 | 量化是否变笨 | 20 题自动判分 | `../data/quality.csv`、`05-quality-eval.md` |
 | E7 | 监控采样 | 判断瓶颈在 GPU 还是 CPU | `scripts/monitor.sh` | `06-results-log.md §2` |
-| E8 | chunked prefill 预算扫描 | TTFT/TPOT/ITL 的预算权衡 | 唯一 prompt、c=192；budget 512/1024/2048/8192 × 2 | `../data/batched_tokens_summary.csv`、`08-scheduling.md` |
+| E8 | chunked prefill 预算扫描（粗扫 + 细扫） | TTFT/TPOT/ITL 的预算权衡 | 唯一 prompt、c=192；粗扫 512/1024/2048/8192；细扫 640–1536（1024 复测）；每档 × 2 | `../data/batched_tokens_all_summary.csv`、`08-scheduling.md` |
 | E9 | prefix caching 开关 A/B | 同一 prompt 下只切缓存开关，验证因果 | 共享 prompt、c=192；on/off 交替 × 2；`--no-enable-prefix-caching` | `../data/prefix_cache_ab_summary.csv`、`10-prefix-cache-ab.md` |
 
 ## 4. 正确性自检

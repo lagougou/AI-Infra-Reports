@@ -2,9 +2,12 @@
 
 > 问题：vLLM 每步的 token 预算怎么选？它如何影响 TTFT、TPOT/ITL 与吞吐？
 >
-> 结论先行：**预算确实有效，但不是单调的 "小预算换延迟" 权衡。**
-> 512 让 decode 最平滑但 TTFT 最差、吞吐最低；8192 吞吐最高、TTFT p99 最低，
-> 但 ITL p99 最大（377ms）。不同 SLO 下最优预算不同。
+> 结论先行（粗扫 + 细扫）：
+> - **吞吐整体随预算上升**：512→8192 为 2369→3010 tokens/s（+27%）；细扫 640→1536 为 2462→2812（+14%）
+> - **TTFT p99 随预算单调下降**：5729→3854 ms（8 个预算点，基本单调）
+> - **ITL p99 随预算单调上升**：99→377 ms
+> - **TPOT/ITL 的 p50 并不单调**：1024–1536 是高位平台；**1536→2048 之间 ITL p50 从 76.8ms 骤降到 18.5ms**
+> - 没有唯一最优：512 的 decode 最平滑，8192 的吞吐/TTFT p99 最好，但 ITL p99 最大
 
 ## 1. 背景
 
@@ -13,7 +16,7 @@ vLLM v1 使用 chunked prefill：一个调度步里可以同时处理若干 pref
 （prefill chunk + decode token）。
 
 假设：调小预算 → prefill 被切得更碎 → decode 不再被大 prefill 步阻塞（TPOT/ITL 改善），
-但 prefill 完成更慢（TTFT 变差）、吞吐可能略降。本轮实验就是验证这一点。
+但 prefill 完成更慢（TTFT 变差）、吞吐可能略降。
 
 ## 2. 方法
 
@@ -22,68 +25,111 @@ vLLM v1 使用 chunked prefill：一个调度步里可以同时处理若干 pref
 | 模型 / 框架 | Qwen2.5-3B-Instruct (FP16) / vLLM 0.26.0，单卡 RTX 4090D |
 | 负载 | 唯一 prompt（击穿 prefix cache），800 字符 ≈ 435 prompt token；`max_tokens=128`（平均输出 78 token） |
 | 并发 | 192，每轮 768 请求 |
-| 预算档位 | 512 / 1024 / 2048 / 8192 token/step |
+| 粗扫（session 1） | 512 / 1024 / 2048 / 8192 token/step |
+| 细扫（session 2） | 640 / 768 / 1024 / 1280 / 1536 token/step（1024 复测，用于对齐两次 session） |
 | 重复 | 每档 2 次 |
-| 指标 | TTFT p50/p99、TPOT p50/p99（每请求平均）、ITL p50/p99（逐 token 间隔）、吞吐 |
+| 指标 | TTFT p50/p99、TPOT p50/p99（每请求平均）、ITL p50/p99（客户端 content chunk 间隔）、吞吐 |
 
 **关键要求**：每个档位都必须真正重启 vLLM 并确认生效。脚本为每档设置唯一的
 `--served-model-name`（`Qwen2.5-3B-bt512` 等），bench 只请求该名字；每档日志中的
 `POST /v1/chat/completions` 数必须为 **1540**（2 次 × 770 请求），否则说明测到的不是该档位。
 
-> 本轮第一次实现时脚本漏了"每档之间 stop vLLM"，后续所有档位都因 `Address already in use`
-> 失败，而 bench 悄悄地打在了第一个档位服务上——两次实验看起来"4 档完全一样"。
-> 修复脚本并加入唯一 served name 校验后才得到下面的数据。
+> 第一次实现时脚本漏了"每档之间 stop vLLM"，后续档位都因 `Address already in use` 失败，
+> bench 悄悄打在了第一个档位服务上——两次实验看起来"4 档完全一样"。
+> 修复脚本并加入唯一 served name 校验后才得到现在的结果。
 
-## 3. 结果（2 次重复均值）
+## 3. 结果
 
-| budget | output tokens/s | TTFT p50 | TTFT p99 | TPOT p50 | TPOT p99 | ITL p50 | ITL p99 | 成本 (元/百万 token) |
+### 3.1 粗扫（session 1，2 次均值）
+
+| budget | 吞吐 t/s | TTFT p50 | TTFT p99 | TPOT p50 | TPOT p99 | ITL p50 | ITL p99 | 成本 (元/M) |
 |---|---|---|---|---|---|---|---|---|
 | 512 | 2368.6 | 3619 ms | 5729 ms | 33.0 ms | 33.3 ms | 33.0 ms | 99.5 ms | 0.2205 |
 | 1024 | 2521.0 | 1028 ms | 5004 ms | 62.8 ms | 63.3 ms | 62.6 ms | 189.2 ms | 0.2071 |
 | 2048 | 2778.8 | 1099 ms | 4337 ms | 55.2 ms | 66.1 ms | 18.5 ms | 322.3 ms | 0.1879 |
 | 8192 | 3009.8 | 2062 ms | 3854 ms | 37.2 ms | 59.1 ms | 15.5 ms | 377.0 ms | 0.1735 |
 
-*最后一列是"每百万输出 token 的成本"，按 1.88 元/h 折算（该节点仅跑 vLLM）。
+*成本按 1.88 元/h 折算。*
 
-重复性：多数指标两次重复相差 <0.5%；最大的是 2048 的 E2E p50（约 4.6%）与 8192 的 TTFT p50（约 3.7%）。
-TPOT/ITL 的跨档位差异远大于重复波动，因此是真实效应。
+### 3.2 细扫（session 2，2 次均值）
+
+| budget | 吞吐 t/s | TTFT p50 | TTFT p99 | TPOT p50 | TPOT p99 | ITL p50 | ITL p99 | 成本 (元/M) |
+|---|---|---|---|---|---|---|---|---|
+| 640 | 2461.6 | 2876 ms | 5478 ms | 39.65 ms | 39.95 ms | 39.6 ms | 119.5 ms | 0.2122 |
+| 768 | 2542.7 | 2193 ms | 5230 ms | 46.2 ms | 46.5 ms | 46.05 ms | 139.3 ms | 0.2054 |
+| 1024 | 2629.9 | 985 ms | 4800 ms | 60.05 ms | 60.45 ms | 59.8 ms | 180.8 ms | 0.1986 |
+| 1280 | 2739.8 | 1113 ms | 4499 ms | 55.15 ms | 66.05 ms | 68.4 ms | 211.1 ms | 0.1906 |
+| 1536 | 2811.8 | 842 ms | 4339 ms | 57.35 ms | 65.0 ms | 76.75 ms | 244.3 ms | 0.1857 |
+
+### 3.3 两轮 session 的漂移：用 1024 复测做锚点
+
+同一个 1024 档在两轮都测了：
+
+| 指标 | 粗扫 1024 | 细扫 1024 | 变化 |
+|---|---|---|---|
+| 吞吐 t/s | 2521.0 | 2629.9 | +4.3% |
+| TTFT p50 | 1028 ms | 985 ms | −4.2% |
+| TTFT p99 | 5004 ms | 4800 ms | −4.1% |
+| TPOT p50 | 62.8 ms | 60.05 ms | −4.3% |
+| ITL p99 | 189.2 ms | 180.8 ms | −4.4% |
+
+**细扫所在的 session 整体快了约 4.3%**。所以跨 session 的绝对值不能直接比；只需要看趋势，
+按 1024 锚点做大约 4% 的修正后：
+
+- 粗扫 2048 的吞吐 ≈ 2900 t/s、TTFT p99 ≈ 4160 ms（修正值），与细扫 1536（2812、4339）连起来看，
+  吞吐上升、TTFT p99 下降、ITL p99 上升的趋势仍然成立；
+- 细扫 640 与粗扫 512（修正后 ≈2471 t/s、5496 ms）几乎接上。
+
+图表用 8 个预算点的原始均值（1024 取细扫值）；看图时请记住两轮 session 有约 4% 的绝对差。
 
 ![吞吐 vs 预算](../charts/fig7_budget_throughput.png)
 ![TTFT vs 预算](../charts/fig8_budget_ttft.png)
 ![TPOT/ITL vs 预算](../charts/fig9_budget_tpot_itl.png)
 
-## 4. 观察
+**重复性**：吞吐、TTFT p99、TPOT p99、ITL p99 的重复差多在 1% 以内；但 **TTFT p50 在 1280/1536
+的两次重复分别相差 18%**（1280: 1210.4/1014.7 ms；1536: 917.5/766.0 ms），TPOT p50 也有约 4% 的
+重复差。因此 p50 类指标不要把单次值当结论。
 
-1. **吞吐随预算单调上升**：2369 → 2521 → 2779 → 3010 tokens/s（512 → 8192，+27%）。
-2. **TTFT p99 随预算单调下降**：5729 → 5004 → 4337 → 3854 ms。
-   预算太小会把 prefill 切成过多小块，尾等待变长。
-3. **TTFT p50 不单调**：3619 → 1028 → 1099 → 2062 ms；1024 最低。
-4. **TPOT/ITL 不是简单的"越小越好"**：
-   - 512：TPOT p50≈p99≈33ms，ITL p99≈100ms —— decode 非常均匀，没有长停顿；
-   - 1024/2048：ITL p99 升到 189/322ms，TPOT p50 反而 62.8/55.2ms；
-   - 8192：ITL p50 最低（15.5ms）但 p99 最高（377ms），TPOT p50 37.2ms ——
-     大部分 token 很快，但少量 token 间隔被大 prefill 步拉到 0.3–0.4s。
-5. **成本随预算下降**：8192 的 0.1735 元/百万 token 比 512 的 0.2205 低约 21%。
+## 4. 观察（把粗扫 + 细扫放在一起）
 
-## 5. 解释（待进一步验证）
+1. **吞吐整体上升**：512→8192 为 2369→3010 t/s（+27%）；细扫 640→1536 为 2462→2812（+14%）。
+   预算越大，prefill 推进越快、吞吐越高；1536 以后边际收益变小。
+2. **TTFT p99 基本单调下降**：5729 → 5478 → 5230 → 4800 → 4499 → 4339 → 4337 → 3854 ms
+   （512→8192）。预算太小会把 prefill 切成过多小块，尾部首字等待变长。
+3. **TPOT p50 是一个"高原"而不是单点异常**：33.0（512）→ 60.05（1024）→ 55–57（1280/1536/2048）
+   → 37.2（8192）。之前只看 4 个点时把 1024 当成孤立异常；细扫显示 1024–1536 都在高位。
+4. **ITL p50 在 1536→2048 出现断崖**：33.0 → 39.6 → 46.05 → 59.8 → 68.4 → 76.75，
+   到 2048 突然变成 **18.5**，8192 是 15.45。ITL p99 则一路单调上升
+   （99.5→119.5→139.3→180.8→211.1→244.3→322.3→377.0）。**p50 与 p99 朝不同方向走**。
+5. **TTFT p50 不单调且噪声大**：粗扫看似 1024 最低（1028 ms），细扫里 1536 更低（842 ms），
+   但 1280/1536 的两次重复相差 18%。旧的"1024 TTFT p50 最低"结论被细扫推翻。
+6. **成本随预算下降**：512 为 0.2205 元/M，1536 为 0.1857，8192 为 0.1735（−21%）。
 
-- 预算小（512）时 prefill 被切成很多小步：decode 步短且均匀（ITL p99 低），
-  但每步能推进的 prefill 有限 → 请求排队、TTFT 高、吞吐低。
-- 预算大（8192）时 prefill 块可以很大：吞吐高、TTFT p99 低，但大 prefill 会
-  周期性阻塞 decode，造成 ITL 长尾。ITL p50 低说明多数步仍然很快。
-- **1024 的非单调点（TPOT/ITL p50 最高、TTFT p50 最低）机制尚未解释**：
-  可能与调度器把 ~435 token 的 prefill 切成几块、每步混合的请求数相关；
-  下一步可以细扫 640/768/1280/1536 并阅读 vLLM v1 scheduler 源码。
+## 5. 解释（假设，待源码验证）
+
+- **小预算**（512–768）：每步留给 prefill 的 token 很少，prefill 必须分很多步；请求排队时间拉长
+  → TTFT 高、吞吐低；但 decode 的 token 间隔短而均匀（ITL p99 低）。
+- **大预算**（8192）：prefill 块大、完成快 → 吞吐高、TTFT p99 低；但大 prefill 步会周期性
+  阻塞 decode → ITL 长尾（p99 377ms）。ITL p50 很低说明大部分步仍然很快。
+- **1536→2048 的 ITL p50 断崖**、以及 1024–1536 的 TPOT 高原目前还没有机制解释。
+  一个待查方向：vLLM v1 调度器先安排 running decode、再用剩余 token 预算做 prefill；
+  SchedulerConfig 里有 `max_num_partial_prefills`（默认 1）等"允许多少个部分 prefill"
+  的参数。预算跨过能放下 3→4 个完整 prompt 的门槛时，部分 prefill 的调度模式可能改变。
+  需要读 `vllm/v1/core/sched/scheduler.py`，或对这个参数做一次对照实验。
+- **测量注意**：本 bench 的 ITL 是从 SSE `content` chunk 的到达时间算的，不等于严格逐 token 间隔。
+  p50 的跳变更敏感于 chunk 打包方式；在把断崖当成调度结论前，最好用 vLLM 服务端
+  `vllm:inter_token_latency_seconds` 指标再核对。
 
 ## 6. 怎么选预算（按 SLO）
 
 | 优化目标 | 推荐预算 | 数据依据 |
 |---|---|---|
 | 最大吞吐 / 最低成本 | **8192** | 3010 t/s，0.1735 元/M；ITL p99 377ms |
-| TTFT p99 优先 | **8192** | 3.85s（512 为 5.73s） |
-| TTFT p50 / 首字体验 | **1024 / 2048** | 1.03s / 1.10s（8192 为 2.06s） |
-| 流式平滑（严格 ITL p99） | **512** | ITL p99 99ms、TPOT p99 33ms；但 TTFT p50 3.6s |
-| 综合折中 | **2048** | 吞吐 2779、TTFT p50 1.1s、TPOT 55ms；ITL p99 322ms |
+| TTFT p99 优先 | **8192** | 3854 ms（512 为 5729 ms） |
+| TTFT p50 / 首字体验 | **1536**（1024 次之） | 842 ms；但两次重复 766–918ms，波动大 |
+| 流式平滑（严格 ITL p99 / TPOT p99） | **512** | ITL p99 99.5ms、TPOT p99 33.3ms；但 TTFT p50 3.6s |
+| 折中（吞吐 + 尾延迟，能接受 ITL p99 ~244ms） | **1536** | 2812 t/s、TTFT p99 4339ms、ITL p99 244ms |
+| 折中（更高吞吐，能接受 ITL p99 ~322ms） | **2048** | 2779 t/s（按 session 校正 ~2900）、TTFT p99 4337ms、ITL p50 仅 18.5ms |
 
 > 没有"整体最优"的一档：**要求吞吐就接受 decode 长尾；要求流式平滑就接受 TTFT 与成本。**
 > 真实选择应先把 TTFT p99 / ITL p99 写成 SLO，再做取舍。
@@ -94,28 +140,35 @@ TPOT/ITL 的跨档位差异远大于重复波动，因此是真实效应。
 # 1. 停止监控（避免重启触发 VLLMDown）
 bash /root/autodl-tmp/monitoring/stop.sh
 
-# 2. 跑预算扫描（脚本会每档重启 vLLM）
 cd /root/autodl-tmp/scripts
+
+# 2. 粗扫
 BUDGETS="512 1024 2048 8192" REPEATS=2 bash run_batched_tokens_sweep.sh
 
-# 3. 校验每个档位都真的服务了
-for f in /root/autodl-tmp/logs/vllm_bt_{512,1024,2048,8192}.log; do
+# 3. 细扫（另开 OUT，避免覆盖粗扫；1024 重测作为 session 锚点）
+OUT=/root/autodl-tmp/runs/batched_tokens_fine \
+BUDGETS="640 768 1024 1280 1536" REPEATS=2 bash run_batched_tokens_sweep.sh
+
+# 4. 校验每个档位都真的服务了（每档都应为 1540）
+for f in /root/autodl-tmp/logs/vllm_bt_{512,1024,2048,8192,640,768,1280,1536}.log; do
   echo "$(basename $f): POST=$(grep -c 'POST /v1/chat/completions' $f)"
 done
-# 期望每个都是 1540
 
-# 4. 恢复监控
+# 5. 恢复监控
 bash /root/autodl-tmp/monitoring/install.sh
 ```
 
-原始数据：[`data/batched_tokens/`](../data/batched_tokens/)；汇总表：
-[`data/batched_tokens_summary.csv`](../data/batched_tokens_summary.csv)。
+原始数据：
+- 粗扫 [`data/batched_tokens/`](../data/batched_tokens/)；汇总 [`batched_tokens_summary.csv`](../data/batched_tokens_summary.csv)
+- 细扫 [`data/batched_tokens_fine/`](../data/batched_tokens_fine/)；汇总 [`batched_tokens_fine_summary.csv`](../data/batched_tokens_fine_summary.csv)
+- 合并（8 档，标注 session）：[`batched_tokens_all_summary.csv`](../data/batched_tokens_all_summary.csv)
 
 ## 8. 未解问题
 
-- 为什么 1024 档的 TPOT/ITL p50 高、TTFT p50 却最低？需要细扫与调度器源码。
+- **1536→2048 的 ITL p50 断崖、1024–1536 的 TPOT 高原**：需要读 scheduler 源码，或测试
+  `max_num_partial_prefills` / 在 1536–2048 之间再加密采样（如 1600/1792）。
+- 为什么 TTFT **p50** 在 1280/1536 波动 18%？调度相位还是测量噪声？需要更多重复。
 - 默认配置的预算究竟是多少？此前默认服务在唯一 prompt、c=192 的结果
-  （~2.8k t/s、TTFT p50 ~1.07s、TPOT ~54ms）与本轮 2048 档接近；
-  可用默认服务日志里的
-  `Chunked prefill is enabled with max_num_batched_tokens=` 行确认。
-- 预热时间、随机到达率、更长 prompt、更高并发下的结论是否保持？未测。
+  （~2.8k t/s、TTFT p50 ~1.07s、TPOT ~54ms）接近 2048 档；
+  可用默认服务日志里的 `Chunked prefill is enabled with max_num_batched_tokens=` 行确认。
+- 预热时间、随机到达率、更长 prompt、更高并发、AWQ 下的结论是否保持？未测。
