@@ -24,7 +24,7 @@
 | 成本 | 0.058 元（共享 prompt）~ 0.201 元（唯一 prompt）/ 百万输出 token |
 | 关键教训 | 同一张卡、同一个模型，**只改 prompt 分布，吞吐与成本差 3 倍** |
 | 可观测性 | Prometheus 3.17 + Grafana 11.3 + Alertmanager 0.35；18 个面板；压测演练触发 TTFT/TPOT/ITL 三条告警并正常 resolved |
-| 调度预算 | `max_num_batched_tokens` 512→8192：吞吐 2369→3010 t/s（+27%），TTFT p99 5729→3854 ms，ITL p99 99→377 ms；细扫发现 1536→2048 的 ITL p50 从 76.8 降到 18.5 ms；**无单一最优** |
+| 调度预算 | `max_num_batched_tokens` 512→8192：吞吐 2369→3010 t/s（+27%），TTFT p99 5729→3854 ms，ITL p99 99→377 ms；加密确认 ITL p50 在 1664→2048 是过渡带（79→35→18 ms）、不是单点跳变；**无单一最优** |
 | prefix caching A/B | 同一共享 prompt、只关开关：吞吐 9446→2914 t/s（−69%），TTFT p99 702→4102 ms（5.84×），prefix cache 命中率 98%→0 |
 
 ## 实验过程
@@ -39,7 +39,7 @@
 | 5 | AWQ 4bit 评估 | 吞吐无收益，容量 +25% | [04-quantization-report.md](docs/04-quantization-report.md) |
 | 6 | 质量对比（20 题） | FP16 15/20，AWQ 16/20，错误同源 | [05-quality-eval.md](docs/05-quality-eval.md) |
 | 7 | 可观测性与告警演练 | 18 个面板；唯一 prompt 高并发触发 TTFT/TPOT/ITL 3 条告警，90s 后 resolved | [07-observability.md](docs/07-observability.md) |
-| 8 | chunked prefill 预算扫描（粗扫 + 细扫） | 512→8192：吞吐 +27%、TTFT p99 −33%、ITL p99 99→377ms；细扫发现 1536→2048 的 ITL p50 断崖 | [08-scheduling.md](docs/08-scheduling.md) |
+| 8 | chunked prefill 预算扫描（粗扫 + 细扫 + 加密） | 512→8192：吞吐 +27%、TTFT p99 −33%、ITL p99 99→377ms；ITL p50 在 1664→2048 为过渡带（79→35→18 ms） | [08-scheduling.md](docs/08-scheduling.md) |
 | 9 | prefix caching 严格 A/B | 同 prompt 开关级验证：吞吐 3.24×、TTFT p99 5.84×、TPOT p50 3.62×；命中率 98%→0 | [10-prefix-cache-ab.md](docs/10-prefix-cache-ab.md) |
 
 详细指标定义、实验设计与测量陷阱见 [02-benchmark-protocol.md](docs/02-benchmark-protocol.md)；
@@ -99,6 +99,8 @@ AI-Infra-Reports/
 │   ├── batched_tokens/                 # 粗扫原始数据（4 档 × 2）
 │   ├── batched_tokens_fine_summary.csv # 调度预算细扫汇总（5 档，含 1024 复测）
 │   ├── batched_tokens_fine/            # 细扫原始数据（5 档 × 2）
+│   ├── batched_tokens_cliff_summary.csv # 断崖加密扫描汇总（6 档）
+│   ├── batched_tokens_cliff/           # 断崖加密原始数据（6 档 × 2）
 │   ├── prefix_cache_ab_summary.csv # prefix caching A/B 汇总
 │   └── prefix_cache_ab/           # 4 个原始 CSV + 4 个 metrics 文件
 └── charts/                        # 报告用图（PNG）
@@ -117,7 +119,7 @@ AI-Infra-Reports/
 | 质量无显著退化 | `data/quality.csv`、`data/quality-compare.md` |
 | 成本 3 倍差 | `data/cost.csv` |
 | 可观测性与告警闭环 | `docs/07-observability.md`、`monitoring/` |
-| 调度预算影响 | `data/batched_tokens_all_summary.csv`、`data/batched_tokens/`、`data/batched_tokens_fine/` |
+| 调度预算影响 | `data/batched_tokens_all_summary.csv`、`data/batched_tokens_cliff_summary.csv`、`data/batched_tokens*/` |
 | prefix caching 的因果确认 | `data/prefix_cache_ab_summary.csv`、`data/prefix_cache_ab/`、`docs/10-prefix-cache-ab.md` |
 
 ## 复现
@@ -162,6 +164,11 @@ bash scripts/run_batched_tokens_sweep.sh
 # 9b. 细扫（另开 OUT；先 stop monitoring）
 OUT=/root/autodl-tmp/runs/batched_tokens_fine \
 BUDGETS="640 768 1024 1280 1536" REPEATS=2 \
+bash scripts/run_batched_tokens_sweep.sh
+
+# 9c. 断崖加密扫描
+OUT=/root/autodl-tmp/runs/batched_tokens_cliff \
+BUDGETS="1536 1600 1664 1792 1920 2048" REPEATS=2 \
 bash scripts/run_batched_tokens_sweep.sh
 
 # 10. prefix caching 开关级 A/B（见 docs/10-prefix-cache-ab.md）

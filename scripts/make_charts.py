@@ -285,6 +285,30 @@ def main():
         logx=True,
     )
 
+    # 8) 断崖加密扫描（1536–2048，unique prompt，c=192）
+    rows = load_csv("data/batched_tokens_cliff_summary.csv")
+    bxs = [int(r["budget"]) for r in rows]
+    draw_line(
+        "charts/fig10_budget_cliff_itl.png",
+        "ITL / TPOT across the 1536–2048 transition — unique prompt, c=192",
+        "max_num_batched_tokens (linear scale)",
+        bxs,
+        [
+            {"name": "ITL p50 (ms)", "xs": bxs, "ys": [float(r["itl_p50_ms"]) for r in rows]},
+            {"name": "ITL p99 (ms)", "xs": bxs, "ys": [float(r["itl_p99_ms"]) for r in rows]},
+            {"name": "TPOT p50 (ms)", "xs": bxs, "ys": [float(r["tpot_p50_ms"]) for r in rows]},
+        ],
+    )
+    draw_line(
+        "charts/fig11_budget_cliff_throughput.png",
+        "Throughput across the 1536–2048 transition — unique prompt, c=192",
+        "max_num_batched_tokens (linear scale)",
+        bxs,
+        [{"name": "output tokens/s",
+          "xs": bxs,
+          "ys": [float(r["tokens_per_s"]) for r in rows]}],
+    )
+
 
 if __name__ == "__main__":
     main()
