@@ -66,8 +66,9 @@ k3s 本身也是很好的学习内容。托管集群的优势是省运维，但�
 - Azure Spot `NC4as_T4_v3`：Azure Retail API 里约 **$0.1804/h**（East US）。
 - AWS Spot 是动态价格，取决于 AZ/时间；可以在控制台查询。
 - Spot 节点会被回收，不适合长期集群；做实验可以省不少钱，但要接受中断。
-- 更省的专用 GPU 云（RunPod/Vast.ai 等）通常比三大云便宜，但它们一般不是托管 K8s；
-  如果机型支持 Docker、给独立 IP，也可以自己装 k3s。
+- 更省的专用 GPU 云（RunPod/Vast.ai 等）通常比三大云便宜，但它们一般不是托管 K8s。
+  **Vast.ai 已提供 VM 模式（beta）**，可以 systemd/嵌套容器化，能自己装 k3s——见 §7.5；
+  它的默认 Docker 实例仍然不能在容器里再跑 Docker。
 
 ## 5. 其他成本/坑
 
@@ -165,6 +166,27 @@ gn8is（L20 48GB）、gn8v（96GB）等。
   价格按卡数上升，国内查询控制台实时价。
 - 与 GCP L4 相比，阿里云 A10 按量更贵；但不用国际卡/结算，开票方便。
 
+### 7.5 Vast.ai 能不能用来搭 2 节点 K8s？
+
+**可以，但必须选「VM」实例，不是默认的 Docker 容器实例。**
+
+- Vast.ai 默认出租的是 Docker 容器 —— 官方 FAQ 写明 **不支持 Docker-in-Docker**，不能当普通 K8s 节点。
+- 它现在还提供 **Virtual Machines（beta）**：完整 Linux，有 systemd，支持嵌套容器化；这正是 k3s 需要的。
+  官方限制（2026-12 文档）：
+  - **只支持消费级 GPU**（RTX 4090 / 5090 等），不支持 A100/H100 等数据中心卡；
+  - beta，比 Docker 实例限制多；大内存 VM 可能启动 30 分钟以上；
+  - 失败启动更多；**没有 Cloud Sync**，数据只能整台 VM 复制；只有 SSH 连接；
+  - 需要先加 SSH key，选 VM 模板（如 `Ubuntu 22.04 VM`）。
+- 价格（Vast.ai 是市场定价，实时波动）：公开页面显示 **RTX 4090 从约 $0.27–0.40/h**，
+  **RTX 5090 从约 $0.31–0.48/h**（每 GPU 时）；比 GCP/Azure/AWS 的 on-demand 便宜很多。
+- **没有 VPC/内网**：两台机器通常在不同 host、不同网络。需要 **Tailscale / WireGuard** 把两台节点组成一个内网，
+  k3s 用 Tailscale IP 作为 `--node-ip`，flannel 绑 `tailscale0`，再用 Tailscale IP join（如
+  `https://<server-tailscale-ip>:6443`）。社区有 VastAI + Tailscale + k3s 的参考脚本。
+- 这是个人 host 的市场，VM 处于 beta，可靠性和隔离性不如正规云；**只适合学习/短期实验**，不要放敏感数据，
+  也不要指望长时间稳定运行。
+- 如果你的取舍是「最便宜 + 能接受折腾」：租 **2 台 1×4090 或 5090 的 Vast.ai VM**，Tailscale + k3s，
+  成本约 **$0.6–1.0/h（两台合计）**；如果想稳定、可复现，还是阿里云（A10 ¥8.58/h/台）或 GCP L4。
+
 ## 8. 数据来源
 
 - AWS：<https://instances.vantage.sh/aws/ec2/g6.xlarge> 等实例价格页（2026-12-27 查询）
@@ -176,6 +198,9 @@ gn8is（L20 48GB）、gn8v（96GB）等。
 - 阿里云 GPU 规格族（官方）：<https://help.aliyun.com/zh/egs/gpu-accelerated-compute-optimized-instance-families>
 - 阿里云 GPU 价格参考：<https://developer.aliyun.com/article/1792982>、<https://developer.aliyun.com/article/1805233>
 - 阿里云 VGPU 分片规格（官方）：<https://help.aliyun.com/zh/egs/vgpu-accelerated-instance-families>
+- Vast.ai VM 文档：<https://docs.vast.ai/guides/instances/virtual-machines>
+- Vast.ai 实例 FAQ（无 Docker-in-Docker）：<https://docs.vast.ai/guides/reference/faq/instances>
+- Vast.ai RTX 4090 / 5090 价格页：<https://vast.ai/pricing/gpu/RTX-4090>、<https://vast.ai/pricing/gpu/RTX-5090>
 - 腾讯云 GPU 价格参考：<https://cloud.tencent.com.cn/developer/article/2819758>
 - 华为云 GPU 资源成本示例：<https://support.huaweicloud.com/vibevoice-aislt/vibevoice_02.html>
 - AutoDL 对比：当前 AutoDL 4090D 约 ¥1.88/h（≈$0.26/h），但容器实例不能搭 K8s 节点。
