@@ -1,0 +1,36 @@
+# 单 GPU 的 vLLM Deployment（4 个副本，共 4 个 GPU）。
+# 在 KWOK 模拟集群里只验证调度；在真实 GPU 集群里会真的拉起 vLLM。
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: llm-sim
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm-single
+  namespace: llm-sim
+spec:
+  replicas: 4
+  selector:
+    matchLabels:
+      app: vllm-single
+  template:
+    metadata:
+      labels:
+        app: vllm-single
+    spec:
+      containers:
+      - name: vllm
+        image: vllm/vllm-openai:latest   # 真集群里改成与你环境一致的版本
+        args: ["--model", "Qwen/Qwen2.5-3B-Instruct", "--tensor-parallel-size", "1", "--max-model-len", "8192"]
+        ports:
+        - containerPort: 8000
+        resources:
+          requests:
+            cpu: "1"
+            memory: "4Gi"
+            nvidia.com/gpu: "1"
+          limits:
+            memory: "8Gi"
+            nvidia.com/gpu: "1"

@@ -1,0 +1,140 @@
+# KWOK 虚拟 GPU 节点：只用于学习 Kubernetes 调度，不执行真实 GPU 计算。
+# 需要先在集群里安装 KWOK；见 docs/12-kubernetes-gpu-lab.md。
+# 4 节点 × 4 GPU = 16 个 nvidia.com/gpu。
+# 前两节点标成 sim-l4，后两节点标成 sim-a100，用于练习 nodeSelector / 节点池。
+---
+apiVersion: v1
+kind: Node
+metadata:
+  name: gpu-sim-01
+  annotations:
+    kwok.x-k8s.io/node: fake
+  labels:
+    kubernetes.io/hostname: gpu-sim-01
+    kubernetes.io/os: linux
+    kubernetes.io/arch: amd64
+    node-role.kubernetes.io/worker: ""
+    gpu: "true"
+    gpu-pool: sim-a
+    topology.kubernetes.io/zone: zone-a
+    example.com/gpu-model: sim-l4
+spec: {}
+status:
+  allocatable:
+    cpu: "16"
+    memory: 64Gi
+    pods: "110"
+    nvidia.com/gpu: "4"
+  capacity:
+    cpu: "16"
+    memory: 64Gi
+    pods: "110"
+    nvidia.com/gpu: "4"
+  phase: Running
+  conditions:
+  - type: Ready
+    status: "True"
+    reason: KubeletReady
+    message: "kwok fake gpu node"
+---
+apiVersion: v1
+kind: Node
+metadata:
+  name: gpu-sim-02
+  annotations:
+    kwok.x-k8s.io/node: fake
+  labels:
+    kubernetes.io/hostname: gpu-sim-02
+    kubernetes.io/os: linux
+    kubernetes.io/arch: amd64
+    node-role.kubernetes.io/worker: ""
+    gpu: "true"
+    gpu-pool: sim-a
+    topology.kubernetes.io/zone: zone-a
+    example.com/gpu-model: sim-l4
+spec: {}
+status:
+  allocatable:
+    cpu: "16"
+    memory: 64Gi
+    pods: "110"
+    nvidia.com/gpu: "4"
+  capacity:
+    cpu: "16"
+    memory: 64Gi
+    pods: "110"
+    nvidia.com/gpu: "4"
+  phase: Running
+  conditions:
+  - type: Ready
+    status: "True"
+    reason: KubeletReady
+    message: "kwok fake gpu node"
+---
+apiVersion: v1
+kind: Node
+metadata:
+  name: gpu-sim-03
+  annotations:
+    kwok.x-k8s.io/node: fake
+  labels:
+    kubernetes.io/hostname: gpu-sim-03
+    kubernetes.io/os: linux
+    kubernetes.io/arch: amd64
+    node-role.kubernetes.io/worker: ""
+    gpu: "true"
+    gpu-pool: sim-b
+    topology.kubernetes.io/zone: zone-b
+    example.com/gpu-model: sim-a100
+spec: {}
+status:
+  allocatable:
+    cpu: "16"
+    memory: 64Gi
+    pods: "110"
+    nvidia.com/gpu: "4"
+  capacity:
+    cpu: "16"
+    memory: 64Gi
+    pods: "110"
+    nvidia.com/gpu: "4"
+  phase: Running
+  conditions:
+  - type: Ready
+    status: "True"
+    reason: KubeletReady
+    message: "kwok fake gpu node"
+---
+apiVersion: v1
+kind: Node
+metadata:
+  name: gpu-sim-04
+  annotations:
+    kwok.x-k8s.io/node: fake
+  labels:
+    kubernetes.io/hostname: gpu-sim-04
+    kubernetes.io/os: linux
+    kubernetes.io/arch: amd64
+    node-role.kubernetes.io/worker: ""
+    gpu: "true"
+    gpu-pool: sim-b
+    topology.kubernetes.io/zone: zone-b
+    example.com/gpu-model: sim-a100
+spec: {}
+status:
+  allocatable:
+    cpu: "16"
+    memory: 64Gi
+    pods: "110"
+    nvidia.com/gpu: "4"
+  capacity:
+    cpu: "16"
+    memory: 64Gi
+    pods: "110"
+    nvidia.com/gpu: "4"
+  phase: Running
+  conditions:
+  - type: Ready
+    status: "True"
+    reason: KubeletReady
+    message: "kwok fake gpu node"

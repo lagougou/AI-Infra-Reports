@@ -51,6 +51,9 @@
 **外部课程评估**：`ai-infra-curriculum/ai-infra-engineer-learning` 的评估与裁剪路线见
 [11-external-curriculum-review.md](docs/11-external-curriculum-review.md)。
 
+**K8s 多卡实验**：三层路线（KWOK 模拟 → 单 GPU 真集群 → 多节点）与操作清单见
+[12-kubernetes-gpu-lab.md](docs/12-kubernetes-gpu-lab.md)，模拟用 manifests 在 `k8s/multigpu-sim/`。
+
 ## 仓库结构
 
 ```
@@ -69,6 +72,7 @@ AI-Infra-Reports/
 │   ├── 09-01-architecture.md      # Week 1 笔记模板（架构 + KV Cache）
 │   ├── 10-prefix-cache-ab.md      # prefix caching 开关级 A/B 对照
 │   ├── 11-external-curriculum-review.md # 外部 AI Infra 课程评估与裁剪路线
+│   ├── 12-kubernetes-gpu-lab.md   # K8s 多卡管理实验（KWOK 模拟 → 真集群）
 │   └── img/                       # 演练截图
 ├── monitoring/                    # Prometheus + Grafana + Alertmanager + GPU exporter
 │   ├── install.sh / stop.sh       # 一键部署 / 停止
@@ -108,7 +112,9 @@ AI-Infra-Reports/
 │   ├── batched_tokens_iter/            # iteration-details 诊断（bench CSV + iteration_summary）
 │   ├── prefix_cache_ab_summary.csv # prefix caching A/B 汇总
 │   └── prefix_cache_ab/           # 4 个原始 CSV + 4 个 metrics 文件
-└── charts/                        # 报告用图（PNG）
+├── charts/                        # 报告用图（PNG）
+└── k8s/
+    └── multigpu-sim/              # KWOK 虚拟 GPU 节点 + vLLM 调度 manifests
 ```
 
 ## 数据 → 结论对应表
