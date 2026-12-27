@@ -21,6 +21,21 @@
 
 **不要混淆两件事**：集群里"有很多张卡"（可以跑很多 1-GPU 副本）≠ "一个模型跨多张卡"（vLLM `--tensor-parallel-size N` 的多卡 Pod）。
 
+### 0.1 两台 GPU 实例能做 K8s 节点吗？先预检
+
+- **AutoDL 普通「GPU 实例」是容器实例**：官方文档写明容器内不支持 Docker，也没有独立 IP，
+  不能直接作为 Kubernetes 节点（不是「两台机器 + root」的 VM）。如果要真 K8s，需换 **VM/裸金属**
+  或云托管 Kubernetes 的 GPU 节点池。
+- 两台分别跑一遍 [`k8s/two-node-preflight.sh`](../k8s/two-node-preflight.sh)，
+  至少确认：systemd/root、能运行 Docker/containerd、`nvidia-smi` 正常、两台之间网络可达、
+  GPU 数量（每台 1 张还是多张）。
+- **每台 1 GPU**：能练多节点调度（两个 1-GPU vLLM 副本、2-GPU Pod 会 Pending），
+  但不能直接做 vLLM `--tensor-parallel-size 2`；跨节点 TP 要上 Ray 且网络通常不划算。
+- **有一台是 2+ GPU**：可以验证真正的 Tensor Parallel。
+- 预检通过后的最小路径：k3s 两节点集群（server + agent）→ NVIDIA GPU Operator / Device Plugin
+  → `kubectl get nodes` 看到每台 `nvidia.com/gpu` → 跑 `01-vllm-single-gpu.yaml`（副本数改成 2）
+  → 再验证 2-GPU Pod（若没有 2 卡节点，它应 Pending）。
+
 ## 1. 阶段 0：用 KWOK 模拟一个 4 节点 × 4 GPU 集群
 
 KWOK = Kubernetes WithOut Kubelet，它让 Node/Pod 状态由控制器模拟，没有真实容器。

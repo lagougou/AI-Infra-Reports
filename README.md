@@ -114,7 +114,8 @@ AI-Infra-Reports/
 │   └── prefix_cache_ab/           # 4 个原始 CSV + 4 个 metrics 文件
 ├── charts/                        # 报告用图（PNG）
 └── k8s/
-    └── multigpu-sim/              # KWOK 虚拟 GPU 节点 + vLLM 调度 manifests
+    ├── multigpu-sim/              # KWOK 虚拟 GPU 节点 + vLLM 调度 manifests
+    └── two-node-preflight.sh      # 候选 GPU 实例能否做 K8s 节点的预检
 ```
 
 ## 数据 → 结论对应表
