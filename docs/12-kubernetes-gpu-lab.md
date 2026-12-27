@@ -25,9 +25,14 @@
 
 ### 0.1 两台 GPU 实例能做 K8s 节点吗？先预检
 
-- **AutoDL 普通「GPU 实例」是容器实例**：官方文档写明容器内不支持 Docker，也没有独立 IP，
+- **AutoDL 普通「GPU 实例」是容器实例**：官方文档写明「容器实例是使用 Docker 技术进行资源
+  划分与隔离的 Container」「容器实例内不支持使用 Docker」，也没有独立 IP，
   不能直接作为 Kubernetes 节点（不是「两台机器 + root」的 VM）。如果要真 K8s，需换 **VM/裸金属**
   或云托管 Kubernetes 的 GPU 节点池。
+- 注意口径：**不是 AutoDL 不支持容器，而是它的实例本身就是容器、里面不能再跑 Docker（nested Docker）**。
+  它不影响你用 conda/Python/CUDA 跑模型。AutoDL 同一物理主机上也支持选多块 GPU（多卡实例），
+  可以用来做 vLLM `--tensor-parallel-size 2` 实验——但那时还是一个容器，不是 K8s 集群。
+  要用 Docker/K8s 可以问客服租**裸金属**（整机包月起租）。
 - 两台分别跑一遍 [`k8s/two-node-preflight.sh`](../k8s/two-node-preflight.sh)，
   至少确认：systemd/root、能运行 Docker/containerd、`nvidia-smi` 正常、两台之间网络可达、
   GPU 数量（每台 1 张还是多张）。
