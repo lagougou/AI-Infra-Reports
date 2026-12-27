@@ -48,6 +48,9 @@
 **vLLM 原理补课**：6 周循序渐进计划见 [09-vllm-learning-plan.md](docs/09-vllm-learning-plan.md)，
 第 1 周笔记模板见 [09-01-architecture.md](docs/09-01-architecture.md)。
 
+**外部课程评估**：`ai-infra-curriculum/ai-infra-engineer-learning` 的评估与裁剪路线见
+[11-external-curriculum-review.md](docs/11-external-curriculum-review.md)。
+
 ## 仓库结构
 
 ```
@@ -65,6 +68,7 @@ AI-Infra-Reports/
 │   ├── 09-vllm-learning-plan.md   # 6 周 vLLM 原理补课计划
 │   ├── 09-01-architecture.md      # Week 1 笔记模板（架构 + KV Cache）
 │   ├── 10-prefix-cache-ab.md      # prefix caching 开关级 A/B 对照
+│   ├── 11-external-curriculum-review.md # 外部 AI Infra 课程评估与裁剪路线
 │   └── img/                       # 演练截图
 ├── monitoring/                    # Prometheus + Grafana + Alertmanager + GPU exporter
 │   ├── install.sh / stop.sh       # 一键部署 / 停止
