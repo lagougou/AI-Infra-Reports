@@ -1,5 +1,7 @@
 # 12 · Kubernetes 多卡 GPU 管理实验
 
+> 云 GPU 价格对比见 [13-cloud-gpu-pricing.md](13-cloud-gpu-pricing.md)。
+>
 > 目标：理解 Kubernetes 怎么把 GPU 变成可调度资源、一个 Pod 怎么拿多张卡、
 > 多节点集群怎么管 GPU；最后能在真实 GPU 集群上跑一个 vLLM 多卡部署。
 >

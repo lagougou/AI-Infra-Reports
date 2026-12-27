@@ -52,7 +52,8 @@
 [11-external-curriculum-review.md](docs/11-external-curriculum-review.md)。
 
 **K8s 多卡实验**：三层路线（KWOK 模拟 → 单 GPU 真集群 → 多节点）与操作清单见
-[12-kubernetes-gpu-lab.md](docs/12-kubernetes-gpu-lab.md)，模拟用 manifests 在 `k8s/multigpu-sim/`。
+[12-kubernetes-gpu-lab.md](docs/12-kubernetes-gpu-lab.md)，模拟用 manifests 在 `k8s/multigpu-sim/`；
+云 GPU 价格对比见 [13-cloud-gpu-pricing.md](docs/13-cloud-gpu-pricing.md)。
 
 ## 仓库结构
 
@@ -73,6 +74,7 @@ AI-Infra-Reports/
 │   ├── 10-prefix-cache-ab.md      # prefix caching 开关级 A/B 对照
 │   ├── 11-external-curriculum-review.md # 外部 AI Infra 课程评估与裁剪路线
 │   ├── 12-kubernetes-gpu-lab.md   # K8s 多卡管理实验（KWOK 模拟 → 真集群）
+│   ├── 13-cloud-gpu-pricing.md    # AWS/GCP/Azure GPU 价格与 2 节点预算
 │   └── img/                       # 演练截图
 ├── monitoring/                    # Prometheus + Grafana + Alertmanager + GPU exporter
 │   ├── install.sh / stop.sh       # 一键部署 / 停止
