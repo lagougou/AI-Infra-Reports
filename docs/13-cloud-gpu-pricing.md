@@ -87,6 +87,45 @@ k3s 本身也是很好的学习内容。托管集群的优势是省运维，但�
 3. **一定要做单节点 2 卡 TP=2** → 2× GCP g2-standard-24（2×L4）或至少给其中一个节点选 2 卡规格。
 4. **不用买托管 K8s**：两台 VM + k3s 最便宜，而且能把 node/GPU 配置完全看清。
 
+## 7. 国内云（阿里云 / 腾讯云 / 华为云）与 GCP 的结算门槛
+
+### 7.1 GCP 要先开结算账号
+
+- 用 GCP GPU 必须有 **已启用结算的 Cloud Billing 账号**（绑有效信用卡/付款方式，可能还要验证银行账户）。
+- $300/90 天免费试用注册时也要填付款方式；**免费试用账号不能加 GPU**，要升级为付费账号后才能用 GPU。
+- 中国大陆账单地址的 Google Cloud 注册/试用有地区限制，$300 试用不一定可用；没有国际信用卡的话，GCP 不一定是最省事的选择。
+
+### 7.2 国内云的参考价格（元/卡/小时，按量）
+
+> 国内价格受**地域、活动、镜像/系统盘和账号资格**影响很大，下面是从公开价格页/文章查到的量级，
+> 实际请以控制台下单页为准。
+
+| 云 | GPU | 规格示例 | 按量参考 |
+|---|---|---|---:|
+| 阿里云 | T4 16GB | `ecs.gn6i-c4g1.xlarge`（4 核 15G） | **¥2.3–3.55/h**（抢占约 ¥0.7–1.42） |
+| 阿里云 | A10 24GB | `ecs.gn7i-c8g1.2xlarge` | 约 **¥9.53/h** |
+| 腾讯云 | T4 16GB | GN7（8 核 32G） | 约 **¥5.21/h** |
+| 腾讯云 | A10 24GB | — | 约 **¥10.8/h** |
+| 华为云 | T4 16GB | `pi2.2xlarge.4`（8 核 32G） | 约 **¥7.42/h**（北京四） |
+
+- 阿里云 T4 是最便宜的入门选项（但 T4 是老卡，只适合练 K8s / 小模型）。
+- 要 24GB 显存，阿里云 A10 约 ¥9.5/h、腾讯云 A10 约 ¥10.8/h；比 GCP L4（$0.707≈¥5.1/h，
+  如果账号能开通）贵。
+- 国内云支付通常用实名认证 + 支付宝/微信，不用国际信用卡；有正规发票。
+- 阿里云 ACK / 腾讯云 TKE / 华为云 CCE 都有托管 K8s；控制面通常免费或很便宜（以当期计费为准），
+  但 GPU 节点照常收费。短期实验仍然推荐 **2 台 GPU VM + k3s**。
+- 国内网络下载 HuggingFace 模型可能不稳，Qwen2.5-3B 可从 ModelScope 拉，或先传到实例。
+- 国内 GPU 也有配额/库存，按量实例记得设置预算告警，用完立刻**释放**（关机不等于免费）。
+
+### 7.3 怎么选
+
+| 你的情况 | 建议 |
+|---|---|
+| 能开 GCP 结算、想要便宜 24GB | GCP 2× g2-standard-4（L4） |
+| 没有国际卡 / 希望开票方便 | 阿里云或腾讯云 T4（最便宜）；要 24GB 选 A10 |
+| 最省钱、只是练 K8s 调度 | 阿里云 T4 gn6i 或 AWS g4dn / Azure T4 |
+| 要 TP=2 | 选单节点 2×GPU 的规格（GCP g2-standard-24 或对应国内 2 卡规格） |
+
 ## 7. 数据来源
 
 - AWS：<https://instances.vantage.sh/aws/ec2/g6.xlarge> 等实例价格页（2026-12-27 查询）
@@ -94,4 +133,8 @@ k3s 本身也是很好的学习内容。托管集群的优势是省运维，但�
   （以及 Spot VM 价格页）
 - Azure：Azure Retail Prices API（`prices.azure.com`），East US，Linux，Consumption
 - EKS：<https://aws.amazon.com/eks/pricing/>；GKE：<https://cloud.google.com/kubernetes-engine/pricing>
+- GCP 试用/结算要求：<https://docs.cloud.google.com/free/docs/free-cloud-features>
+- 阿里云 GPU 价格参考：<https://developer.aliyun.com/article/1792982>、<https://developer.aliyun.com/article/1805233>
+- 腾讯云 GPU 价格参考：<https://cloud.tencent.com.cn/developer/article/2819758>
+- 华为云 GPU 资源成本示例：<https://support.huaweicloud.com/vibevoice-aislt/vibevoice_02.html>
 - AutoDL 对比：当前 AutoDL 4090D 约 ¥1.88/h（≈$0.26/h），但容器实例不能搭 K8s 节点。
