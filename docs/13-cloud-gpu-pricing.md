@@ -126,7 +126,42 @@ k3s 本身也是很好的学习内容。托管集群的优势是省运维，但�
 | 最省钱、只是练 K8s 调度 | 阿里云 T4 gn6i 或 AWS g4dn / Azure T4 |
 | 要 TP=2 | 选单节点 2×GPU 的规格（GCP g2-standard-24 或对应国内 2 卡规格） |
 
-## 7. 数据来源
+### 7.4 阿里云 24GB 显存机型（不止 gn7i）
+
+阿里云当然不止 T4/A10 两种，GPU 卡和规格族很多；但按**整卡 24GB 显存**筛选，主要看：
+
+| 规格族 | GPU | 实例示例（官方规格页） | 说明 |
+|---|---|---|---|
+| **gn7i** | NVIDIA A10 24GB | `ecs.gn7i-c8g1.2xlarge`：8 vCPU/30GiB/1 卡<br>`ecs.gn7i-2x.8xlarge`：32 vCPU/128GiB/2 卡<br>`ecs.gn7i-4x.8xlarge`：4 卡 | 多卡规格可选；也可以 8 卡 |
+| **gn7s** | NVIDIA A30 24GB | `ecs.gn7s-c8g1.2xlarge`：8 vCPU/60GiB/1 卡 | 24GB 但通常更贵、更少见 |
+| **ebmgn7i** | A10 24GB ×4 | 裸金属整机；`ecs.ebmgn7i.32xlarge` | 整机包月，不是按量小规格 |
+| vgn7i-vws / sgn7i-vws | A10 的 **虚拟化分片** | `ecs.vgn7i-vws-m24.7xlarge` 才是整卡 A10 24GB；其余是 1/12、1/6、1/3、1/2 卡 | **不是整卡**，不要被 "24GB" 倍数误导；多数分片不适合跑 LLM |
+
+相近但**不是 24GB** 的：gn6i（T4 16GB）、gn6v（V100 16GB）、gn7（40GB）、
+gn8is（L20 48GB）、gn8v（96GB）等。
+
+**价格（按量，国内核心地域，参考）：**
+
+- **gn7i（A10 24GB）**：公开文章区间 **约 ¥4.4–10.18/小时**（随 vCPU/内存档位、地域和活动变化）；
+  其中 `gn7i-c8g1.2xlarge`（8 核 30G）常见报价约 **¥9.5–10.2/h**。
+  2 卡 `gn7i-2x.8xlarge` 的海外（US Virginia）价约 **$3.20/h**（≈¥23/h）；
+  国内多卡版请以控制台实时价格为准。
+- **gn7s（A30 24GB）**：价格通常比 A10 高/库存少；不要默认有货。
+- **gn8is（L20 48GB）**：公开文章约 **¥9.6/h**（单卡）级别——如果以后要更大显存，
+  48GB 的 L20 可能比 24GB A10 更划算；但 3B 实验没必要。
+- 以上都是**仅实例计算资源**，不含 ESSD 云盘、公网带宽；按量关机是否计费、活动价是否可续
+  都以控制台为准。
+
+**选型建议（阿里云）：**
+
+- **只练 2 节点 K8s 调度** → 2× `gn6i` T4 ✓ 最便宜
+- **要 24GB 并跑 Qwen2.5-3B** → 2× `gn7i-c8g1.2xlarge`（A10 24GB），预计按量 **~¥19–20/h（两台合计）**；
+  8 小时 ~¥152–160（不含磁盘）。
+- **需要单节点 2 卡 TP=2 而不只做调度** → 至少一台 `gn7i-2x.8xlarge`（2×A10 24GB）；
+  价格按卡数上升，国内查询控制台实时价。
+- 与 GCP L4 相比，阿里云 A10 按量更贵；但不用国际卡/结算，开票方便。
+
+## 8. 数据来源
 
 - AWS：<https://instances.vantage.sh/aws/ec2/g6.xlarge> 等实例价格页（2026-12-27 查询）
 - GCP：<https://cloud.google.com/products/compute/pricing/accelerator-optimized>
@@ -134,7 +169,9 @@ k3s 本身也是很好的学习内容。托管集群的优势是省运维，但�
 - Azure：Azure Retail Prices API（`prices.azure.com`），East US，Linux，Consumption
 - EKS：<https://aws.amazon.com/eks/pricing/>；GKE：<https://cloud.google.com/kubernetes-engine/pricing>
 - GCP 试用/结算要求：<https://docs.cloud.google.com/free/docs/free-cloud-features>
+- 阿里云 GPU 规格族（官方）：<https://help.aliyun.com/zh/egs/gpu-accelerated-compute-optimized-instance-families>
 - 阿里云 GPU 价格参考：<https://developer.aliyun.com/article/1792982>、<https://developer.aliyun.com/article/1805233>
+- 阿里云 VGPU 分片规格（官方）：<https://help.aliyun.com/zh/egs/vgpu-accelerated-instance-families>
 - 腾讯云 GPU 价格参考：<https://cloud.tencent.com.cn/developer/article/2819758>
 - 华为云 GPU 资源成本示例：<https://support.huaweicloud.com/vibevoice-aislt/vibevoice_02.html>
 - AutoDL 对比：当前 AutoDL 4090D 约 ¥1.88/h（≈$0.26/h），但容器实例不能搭 K8s 节点。
