@@ -1,0 +1,4 @@
+budget,iters,pure_iter_pct,pure_gen_tok_pct,ctx_iter_pct,ctx_only_pct,ctx_tok_med,ctx_tok_max,ctx_req_med,ctx_reqs_ge2_pct,gen_tok_med,gen_tok_pure_med,gen_tok_ctx_med,pure_run_med,pure_run_p90,pure_run_max,ctx_run_med,ctx_run_max
+1664,384,43.2,44.4,56.8,0.3,1493,1663,5.0,97.2,172,192,171,29,78,78,54,55
+1792,408,49.8,48.4,50.2,0.2,1619,1791,5.0,95.1,173,191,173,16,26,78,24,51
+2048,399,55.4,55.1,44.6,0.3,1880,2046,5.0,95.5,170,191,167,22,27,78,22,44
