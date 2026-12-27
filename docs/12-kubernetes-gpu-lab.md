@@ -42,6 +42,11 @@
 - 预检通过后的最小路径：k3s 两节点集群（server + agent）→ NVIDIA GPU Operator / Device Plugin
   → `kubectl get nodes` 看到每台 `nvidia.com/gpu` → 跑 `01-vllm-single-gpu.yaml`（副本数改成 2）
   → 再验证 2-GPU Pod（若没有 2 卡节点，它应 Pending）。
+- 阿里云 ECS 镜像建议选 **Ubuntu 22.04 64位 预装 NVIDIA GPU 驱动和 CUDA**（2026-12-22 版：
+  driver 580.196.07 / CUDA 12.8；两台用同一镜像）。驱动已在宿主机，用 GPU Operator 时设
+  `driver.enabled=false` 复用宿主驱动，避免它再装一遍驱动造成冲突；如果 GPU Operator 在 k3s
+  上配置 containerd 出问题，退回 `nvidia-container-toolkit + nvidia-device-plugin` 也够验证
+  `nvidia.com/gpu`。
 
 ## 1. 阶段 0：用 KWOK 模拟一个 4 节点 × 4 GPU 集群
 
