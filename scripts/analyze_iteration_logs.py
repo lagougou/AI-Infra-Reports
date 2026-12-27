@@ -57,31 +57,29 @@ def q(values, p):
     return s[k]
 
 
-def strip_warmup(iters):
-    """Drop the bench's leading warmup iterations.
+def strip_warmup(iters, warmup_context_steps=2):
+    """Drop only the bench's leading warmup requests.
 
     `bench.py` sends args.warmup (default 2) sequential single requests before
-    the measured run. They share the un-prefixed prompt (424 tokens), so each
-    appears as one 424-token context iteration followed by one-token decode
-    iterations. The measured requests carry a random prefix (~435 tokens).
-    Skip until the first iteration that is not part of that single-request
-    pattern: a different context token count, >1 context request, or >1
-    generation token.
+    the measured run. Each warmup request contributes one context-bearing
+    iteration; the prefix-cached second warmup has only a few context tokens.
+    The measured run starts at the *next* context-bearing iteration (iteration
+    158 in our logs): the first measured request may again appear alone for a
+    few tokens before the other 191 requests arrive. Do NOT wait for the first
+    multi-request step: that would discard those early measured tokens.
+
+    So: skip all iterations before the (warmup_context_steps+1)-th iteration
+    with context_tokens > 0.  Pass --warmup-context-steps 0 for logs without
+    warmup.
     """
-    ref = next((x[1] for x in iters if x[1] > 0), None)
-    if ref is None:
+    ctx_indices = [i for i, x in enumerate(iters) if x[1] > 0]
+    if len(ctx_indices) <= warmup_context_steps:
         return iters, 0
-    # Warmup #2 shares the same prompt as warmup #1, so prefix caching can hit
-    # and its first context step has far fewer than `ref` tokens. Therefore do
-    # NOT cut on "ctx_tok != ref"; cut only at the first multi-request step
-    # (measured run has 192 concurrent requests) or a larger-than-warmup prompt.
-    for i, x in enumerate(iters):
-        if x[0] > 1 or x[3] > 1 or x[1] > ref:
-            return iters[i:], i
-    return iters, 0
+    start = ctx_indices[warmup_context_steps]
+    return iters[start:], start
 
 
-def summarize(path: Path, include_warmup=False):
+def summarize(path: Path, include_warmup=False, warmup_context_steps=2):
     text = path.read_text(errors="ignore")
     iters = []
     for m in ITER_RE.finditer(text):
@@ -96,7 +94,7 @@ def summarize(path: Path, include_warmup=False):
 
     if not include_warmup:
         all_n = len(iters)
-        iters, skipped = strip_warmup(iters)
+        iters, skipped = strip_warmup(iters, warmup_context_steps)
         if skipped:
             print(f"[warmup] {path.name}: skipped {skipped}/{all_n} leading iterations",
                   file=sys.stderr)
@@ -168,13 +166,29 @@ def summarize(path: Path, include_warmup=False):
 
 def main():
     include_warmup = "--include-warmup" in sys.argv[1:]
-    paths = [Path(p) for p in sys.argv[1:] if not p.startswith("--")]
+    warmup_context_steps = 2
+    raw_args = sys.argv[1:]
+    paths = []
+    i = 0
+    while i < len(raw_args):
+        a = raw_args[i]
+        if a == "--include-warmup":
+            pass
+        elif a == "--warmup-context-steps":
+            i += 1
+            warmup_context_steps = int(raw_args[i])
+        elif a.startswith("--"):
+            print(f"unknown option: {a}")
+            sys.exit(2)
+        else:
+            paths.append(Path(a))
+        i += 1
     if not paths:
         print(__doc__)
         sys.exit(1)
     rows = []
     for p in paths:
-        r = summarize(p, include_warmup=include_warmup)
+        r = summarize(p, include_warmup=include_warmup, warmup_context_steps=warmup_context_steps)
         if r:
             rows.append(r)
     if len(rows) > 1:
