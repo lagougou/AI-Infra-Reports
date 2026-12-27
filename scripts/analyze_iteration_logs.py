@@ -71,8 +71,12 @@ def strip_warmup(iters):
     ref = next((x[1] for x in iters if x[1] > 0), None)
     if ref is None:
         return iters, 0
+    # Warmup #2 shares the same prompt as warmup #1, so prefix caching can hit
+    # and its first context step has far fewer than `ref` tokens. Therefore do
+    # NOT cut on "ctx_tok != ref"; cut only at the first multi-request step
+    # (measured run has 192 concurrent requests) or a larger-than-warmup prompt.
     for i, x in enumerate(iters):
-        if x[1] not in (0, ref) or x[0] > 1 or x[3] > 1:
+        if x[0] > 1 or x[3] > 1 or x[1] > ref:
             return iters[i:], i
     return iters, 0
 
