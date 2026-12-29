@@ -211,6 +211,16 @@ kubectl run curl-debug --rm -it --restart=Never --image=curlimages/curl -- \
 > 设 `enableServiceLinks: false`，然后重建 Pod。Service 对象本身在 Pod 创建后改名，
 > 不会更新已有 Pod 的环境变量，必须重建 Pod 才生效。
 
+修复后再次从临时 curl Pod 访问：
+
+```
+llm-api.llm.svc.cluster.local → 10.43.90.234:8000
+HTTP/1.1 200 OK
+{"object":"list","data":[{"id":"qwen2.5-3b",...,"max_model_len":8192}]}
+```
+
+→ `Service → Endpoints → vLLM API` 在改名重建后完全恢复。
+
 ### 4.4 2 卡 Pod 不能跨节点
 
 ```bash
