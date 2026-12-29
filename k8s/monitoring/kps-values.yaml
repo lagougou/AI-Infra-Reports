@@ -1,0 +1,39 @@
+# Minimal kube-prometheus-stack values for the 2-node K3s GPU lab.
+# Install:
+#   helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+#   helm repo update
+#   helm install kube-prometheus-stack prometheus-community/kube-prometheus-stack \
+#     -n monitoring --create-namespace --version 96.11.2 -f kps-values.yaml
+
+grafana:
+  # lab only; do not expose Grafana publicly
+  adminUser: admin
+  adminPassword: admin123
+  defaultDashboardsTimezone: Asia/Shanghai
+
+# We will add our own LLM/GPU alert rules later; skip the huge default rule set.
+defaultRules:
+  create: false
+
+# K3s does not expose these control-plane endpoints in the usual way.
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+coreDns:
+  enabled: false
+
+prometheus:
+  prometheusSpec:
+    # Select all ServiceMonitors (including GPU Operator's and our LLM ones),
+    # not only the ones labelled release=kube-prometheus-stack.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    serviceMonitorSelector: {}
+    serviceMonitorNamespaceSelector: {}
+    retention: 2d
