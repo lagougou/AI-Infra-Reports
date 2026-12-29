@@ -1,4 +1,4 @@
-# 15 · K8s 上的 vLLM 性能监控与调优实验（计划）
+# 15 · K8s 上的 vLLM 性能监控、链路追踪与调优实验（计划）
 
 > 前置：已完成 [14-real-k8s-gpu-cluster.md](14-real-k8s-gpu-cluster.md) 的 2 节点 GPU K8s 集群；
 > 2 个 `vllm-single` 副本、Service `llm-api` 正常。
@@ -9,7 +9,8 @@
 1. 把 **vLLM 服务指标 + GPU 硬件指标 + K8s 调度指标** 放到同一个监控视图里；
 2. 用可重复的压测回答 K8s 特有的问题：Service 是否均衡、1→2 副本的扩展效率；
 3. 在 4090 上做单变量 vLLM 调参：`max-num-batched-tokens` 等对 TTFT / ITL / 吞吐的取舍；
-4. 每一步都有数据、有对照、有结论，而不是"感觉变快了"。
+4. 用 **OpenTelemetry + Jaeger** 做请求级链路追踪，把 TTFT 拆成排队 / prefill / decode 各段；
+5. 每一步都有数据、有对照、有结论，而不是"感觉变快了"。
 
 ## 1. 指标清单
 
@@ -42,7 +43,21 @@
 - 每个 Pod 的 `vllm:request_success_total` 增量（判断 Service 是否把请求分给了两个副本）；
 - Deployment 副本数、ResourceQuota、节点 `nvidia.com/gpu` allocatable。
 
-## 2. 监控栈
+### 1.4 链路追踪（OpenTelemetry / vLLM 0.26.0）
+
+- vLLM 0.26.0 已内置 OpenTelemetry SDK（无需在镜像里手动装包）；
+  入口是 `--otlp-traces-endpoint`；可选 `--collect-detailed-traces model|worker|all`（会增加开销）。
+- 请求进入 vLLM（带不带 `traceparent` 都行）会生成 `llm_request` span；
+  有 W3C `traceparent` 时可以与上游 client span 串成同一条 trace。
+- span 里已经带有延迟拆解属性（来自 `vllm/tracing/utils.py`）：
+  `gen_ai.latency.time_in_queue`、`gen_ai.latency.time_to_first_token`、
+  `gen_ai.latency.time_in_model_prefill`、`gen_ai.latency.time_in_model_decode`、
+  `gen_ai.latency.e2e`，以及 prompt/completion tokens。
+- 计划链路：`loadgen（client span + traceparent） → Service llm-api → 后端 vLLM → OTLP gRPC → Jaeger`。
+  注意：Kubernetes Service 是 L4 转发，不会自动产生 span；不装 Ingress/Proxy 就没有这一跳。
+- 首版用 Jaeger all-in-one（OTLP 4317 / UI 16686）足够；之后可换成 OTel Collector → Tempo/Jaeger。
+
+## 2. 监控与 tracing 栈
 
 先确认指标端点存在，再装自动化抓取：
 
@@ -57,6 +72,17 @@
 > Kubernetes service discovery / ServiceMonitor，注意 GPU Operator 自带 ServiceMonitor
 > 需要与 Prometheus 的 selector labels 匹配。
 
+**Tracing（第二阶段）**
+
+- 部署 Jaeger all-in-one，Service 暴露 4317（OTLP gRPC）和 16686（UI）；
+- 给 `02-vllm-single.yaml` 的 vLLM 容器加：
+  `--otlp-traces-endpoint grpc://jaeger-collector.monitoring.svc.cluster.local:4317`
+  与 `OTEL_SERVICE_NAME=vllm-single`；然后 rollout；
+- 先用普通请求确认 Jaeger 里能查到 `llm_request` span；
+- 再用带 `traceparent` 的客户端请求，确认 client span 和 vLLM span 在同一 trace；
+- `--collect-detailed-traces=model` 只对单次诊断打开，**不要在做吞吐基线时开**，
+  因为它会改变被测系统。
+
 ## 3. 实验矩阵
 
 | 编号 | 问题 | 变量 | 固定量 | 指标 |
@@ -67,8 +93,15 @@
 | E15-4 | 调度预算 | `--max-num-batched-tokens` 1024 / 2048 / 4096 | prompt 长度、max_tokens、并发 | 吞吐、TTFT p99、ITL p99、KV%、队列 |
 | E15-5 | 并发上限 | `--max-num-seqs` 不同档（可选） | 同一负载 | 队列、TPOT、preemption |
 | E15-6 | Autoscaling（可选） | KEDA 按排队数 1↔2 | 压测请求 | 扩容延迟、Pending 时间、是否 2 副本饱和 |
+| E15-7 | 一条请求的延迟花在哪 | 无（读 trace） | 单条合成请求 | `time_in_queue` / `prefill` / `decode` / `ttft` / e2e |
+| E15-8 | detailed trace 的开销（可选） | `collect-detailed-traces` off / model | 固定小负载 | 吞吐、TTFT、span 丰富度 |
 
 > 只改一个变量；每档 2 次重复；不要在两次扫描中间改模型/镜像/驱动。
+
+**用 trace 回答问题**：TTFT 变长时，看 `gen_ai.latency.time_in_queue`（排队）与
+`gen_ai.latency.time_in_model_prefill`（prefill）哪个变大；如果是 decode 阶段变慢，
+看 `gen_ai.latency.time_in_model_decode` 和 GPU util。trace 是"单请求显微镜"，
+Prometheus 是"整体仪表盘"，两者要对照。
 
 ## 4. 测量协议（避免之前踩过的坑）
 
@@ -80,7 +113,9 @@
 - 1 副本 vs 2 副本时，要区分“相同总并发”和“相同每卡并发”，否则会误读扩展效率；
 - Service 层的 HTTP keep-alive 可能让连接粘在一个 Pod 上。用每个 Pod 的
   `request_success_total` 增量确认负载真的分到了两个 Pod；必要时调客户端连接复用/连接数；
-- 每轮只改一个 vLLM 参数，改完必须 rollout 重建 Pod；确认两副本都 Ready 后再打流量。
+- 每轮只改一个 vLLM 参数，改完必须 rollout 重建 Pod；确认两副本都 Ready 后再打流量；
+- 做 baseline 时关闭 detailed trace；打开 tracing（单个 `llm_request` span）的近零开销也要先确认，
+  不要拿打开了 detailed 的吞吐和基线比。
 
 ## 5. 下一步（现在执行）
 
@@ -106,7 +141,12 @@ curl -s http://127.0.0.1:9400/metrics | \
 确认能拿到两类指标后，任务顺序是：
 
 ```
-E15-1 指标盘点 → Prometheus/Grafana → E15-2 Service 均衡
-→ E15-3 1 vs 2 副本 → E15-4 max-num-batched-tokens 调参
-→ （可选）E15-6 KEDA 自动扩缩容
+E15-1 指标盘点 → Prometheus/Grafana（metrics）
+→ Jaeger + OTel（tracing，先跑通一条单请求 trace）
+→ E15-2 Service 均衡 → E15-3 1 vs 2 副本
+→ E15-4 max-num-batched-tokens 调参 → E15-7 trace 延迟拆解
+→ （可选）E15-6 KEDA、E15-8 detailed trace 开销
 ```
+
+vLLM tracing 的官方 POC（v0.26 的包和选项一致）：
+<https://docs.vllm.ai/en/stable/examples/observability/opentelemetry/>。
