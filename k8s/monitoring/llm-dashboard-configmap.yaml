@@ -1,0 +1,294 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: llm-inference-dashboard
+  namespace: monitoring
+  labels:
+    grafana_dashboard: '1'
+data:
+  llm-k8s-dashboard.json: "{\n  \"annotations\": {\n    \"list\": []\n  },\n  \"editable\"\
+    : true,\n  \"fiscalYearStartMonth\": 0,\n  \"graphTooltip\": 0,\n  \"id\": null,\n\
+    \  \"links\": [],\n  \"panels\": [\n    {\n      \"id\": 1,\n      \"type\": \"\
+    timeseries\",\n      \"title\": \"Request rate (QPS)\",\n      \"description\"\
+    : \"压测吞吐：每秒完成请求数\",\n      \"gridPos\": {\n        \"h\": 8,\n        \"w\": 12,\n\
+    \        \"x\": 0,\n        \"y\": 0\n      },\n      \"datasource\": {\n    \
+    \    \"type\": \"prometheus\",\n        \"uid\": \"prometheus\"\n      },\n  \
+    \    \"targets\": [\n        {\n          \"refId\": \"A\",\n          \"expr\"\
+    : \"sum(rate(vllm:request_success_total[1m]))\",\n          \"legendFormat\":\
+    \ \"QPS\"\n        }\n      ],\n      \"fieldConfig\": {\n        \"defaults\"\
+    : {\n          \"unit\": \"reqps\",\n          \"custom\": {\n            \"drawStyle\"\
+    : \"line\",\n            \"lineWidth\": 1,\n            \"fillOpacity\": 8,\n\
+    \            \"showPoints\": \"never\"\n          }\n        },\n        \"overrides\"\
+    : []\n      },\n      \"options\": {\n        \"legend\": {\n          \"displayMode\"\
+    : \"list\",\n          \"placement\": \"bottom\"\n        },\n        \"tooltip\"\
+    : {\n          \"mode\": \"multi\",\n          \"sort\": \"none\"\n        }\n\
+    \      }\n    },\n    {\n      \"id\": 2,\n      \"type\": \"timeseries\",\n \
+    \     \"title\": \"Output tokens/s\",\n      \"description\": \"decode 阶段输出 token\
+    \ 速率\",\n      \"gridPos\": {\n        \"h\": 8,\n        \"w\": 12,\n       \
+    \ \"x\": 12,\n        \"y\": 0\n      },\n      \"datasource\": {\n        \"\
+    type\": \"prometheus\",\n        \"uid\": \"prometheus\"\n      },\n      \"targets\"\
+    : [\n        {\n          \"refId\": \"A\",\n          \"expr\": \"sum(rate(vllm:generation_tokens_total[1m]))\"\
+    ,\n          \"legendFormat\": \"tokens/s\"\n        }\n      ],\n      \"fieldConfig\"\
+    : {\n        \"defaults\": {\n          \"unit\": \"short\",\n          \"custom\"\
+    : {\n            \"drawStyle\": \"line\",\n            \"lineWidth\": 1,\n   \
+    \         \"fillOpacity\": 8,\n            \"showPoints\": \"never\"\n       \
+    \   }\n        },\n        \"overrides\": []\n      },\n      \"options\": {\n\
+    \        \"legend\": {\n          \"displayMode\": \"list\",\n          \"placement\"\
+    : \"bottom\"\n        },\n        \"tooltip\": {\n          \"mode\": \"multi\"\
+    ,\n          \"sort\": \"none\"\n        }\n      }\n    },\n    {\n      \"id\"\
+    : 3,\n      \"type\": \"timeseries\",\n      \"title\": \"Prompt tokens/s\",\n\
+    \      \"description\": \"prefill 输入 token 速率\",\n      \"gridPos\": {\n     \
+    \   \"h\": 8,\n        \"w\": 12,\n        \"x\": 0,\n        \"y\": 8\n     \
+    \ },\n      \"datasource\": {\n        \"type\": \"prometheus\",\n        \"uid\"\
+    : \"prometheus\"\n      },\n      \"targets\": [\n        {\n          \"refId\"\
+    : \"A\",\n          \"expr\": \"sum(rate(vllm:prompt_tokens_total[1m]))\",\n \
+    \         \"legendFormat\": \"prompt tokens/s\"\n        }\n      ],\n      \"\
+    fieldConfig\": {\n        \"defaults\": {\n          \"unit\": \"short\",\n  \
+    \        \"custom\": {\n            \"drawStyle\": \"line\",\n            \"lineWidth\"\
+    : 1,\n            \"fillOpacity\": 8,\n            \"showPoints\": \"never\"\n\
+    \          }\n        },\n        \"overrides\": []\n      },\n      \"options\"\
+    : {\n        \"legend\": {\n          \"displayMode\": \"list\",\n          \"\
+    placement\": \"bottom\"\n        },\n        \"tooltip\": {\n          \"mode\"\
+    : \"multi\",\n          \"sort\": \"none\"\n        }\n      }\n    },\n    {\n\
+    \      \"id\": 4,\n      \"type\": \"timeseries\",\n      \"title\": \"Requests:\
+    \ running / waiting\",\n      \"description\": \"运行中 / 排队中的请求数；排队增长是容量不足的早期信号\"\
+    ,\n      \"gridPos\": {\n        \"h\": 8,\n        \"w\": 12,\n        \"x\"\
+    : 12,\n        \"y\": 8\n      },\n      \"datasource\": {\n        \"type\":\
+    \ \"prometheus\",\n        \"uid\": \"prometheus\"\n      },\n      \"targets\"\
+    : [\n        {\n          \"refId\": \"A\",\n          \"expr\": \"sum(vllm:num_requests_running)\"\
+    ,\n          \"legendFormat\": \"running\"\n        },\n        {\n          \"\
+    refId\": \"B\",\n          \"expr\": \"sum(vllm:num_requests_waiting)\",\n   \
+    \       \"legendFormat\": \"waiting\"\n        }\n      ],\n      \"fieldConfig\"\
+    : {\n        \"defaults\": {\n          \"unit\": \"short\",\n          \"custom\"\
+    : {\n            \"drawStyle\": \"line\",\n            \"lineWidth\": 1,\n   \
+    \         \"fillOpacity\": 8,\n            \"showPoints\": \"never\"\n       \
+    \   }\n        },\n        \"overrides\": []\n      },\n      \"options\": {\n\
+    \        \"legend\": {\n          \"displayMode\": \"list\",\n          \"placement\"\
+    : \"bottom\"\n        },\n        \"tooltip\": {\n          \"mode\": \"multi\"\
+    ,\n          \"sort\": \"none\"\n        }\n      }\n    },\n    {\n      \"id\"\
+    : 5,\n      \"type\": \"timeseries\",\n      \"title\": \"KV cache usage\",\n\
+    \      \"description\": \"KV cache 使用率；>90% 时 vLLM 可能开始抢占重算\",\n      \"gridPos\"\
+    : {\n        \"h\": 8,\n        \"w\": 12,\n        \"x\": 0,\n        \"y\":\
+    \ 16\n      },\n      \"datasource\": {\n        \"type\": \"prometheus\",\n \
+    \       \"uid\": \"prometheus\"\n      },\n      \"targets\": [\n        {\n \
+    \         \"refId\": \"A\",\n          \"expr\": \"vllm:kv_cache_usage_perc *\
+    \ 100\",\n          \"legendFormat\": \"KV usage %\"\n        }\n      ],\n  \
+    \    \"fieldConfig\": {\n        \"defaults\": {\n          \"unit\": \"percent\"\
+    ,\n          \"custom\": {\n            \"drawStyle\": \"line\",\n           \
+    \ \"lineWidth\": 1,\n            \"fillOpacity\": 8,\n            \"showPoints\"\
+    : \"never\"\n          }\n        },\n        \"overrides\": []\n      },\n  \
+    \    \"options\": {\n        \"legend\": {\n          \"displayMode\": \"list\"\
+    ,\n          \"placement\": \"bottom\"\n        },\n        \"tooltip\": {\n \
+    \         \"mode\": \"multi\",\n          \"sort\": \"none\"\n        }\n    \
+    \  }\n    },\n    {\n      \"id\": 6,\n      \"type\": \"timeseries\",\n     \
+    \ \"title\": \"Preemptions / s\",\n      \"description\": \"每秒抢占次数；非 0 说明 KV 压力导致请求被抢占重算\"\
+    ,\n      \"gridPos\": {\n        \"h\": 8,\n        \"w\": 12,\n        \"x\"\
+    : 12,\n        \"y\": 16\n      },\n      \"datasource\": {\n        \"type\"\
+    : \"prometheus\",\n        \"uid\": \"prometheus\"\n      },\n      \"targets\"\
+    : [\n        {\n          \"refId\": \"A\",\n          \"expr\": \"sum(rate(vllm:num_preemptions_total[1m]))\"\
+    ,\n          \"legendFormat\": \"preemptions/s\"\n        }\n      ],\n      \"\
+    fieldConfig\": {\n        \"defaults\": {\n          \"unit\": \"short\",\n  \
+    \        \"custom\": {\n            \"drawStyle\": \"line\",\n            \"lineWidth\"\
+    : 1,\n            \"fillOpacity\": 8,\n            \"showPoints\": \"never\"\n\
+    \          }\n        },\n        \"overrides\": []\n      },\n      \"options\"\
+    : {\n        \"legend\": {\n          \"displayMode\": \"list\",\n          \"\
+    placement\": \"bottom\"\n        },\n        \"tooltip\": {\n          \"mode\"\
+    : \"multi\",\n          \"sort\": \"none\"\n        }\n      }\n    },\n    {\n\
+    \      \"id\": 7,\n      \"type\": \"timeseries\",\n      \"title\": \"Prefix\
+    \ cache hit rate\",\n      \"description\": \"前缀缓存命中率；共享 prompt 场景应接近 100%\",\n\
+    \      \"gridPos\": {\n        \"h\": 8,\n        \"w\": 12,\n        \"x\": 0,\n\
+    \        \"y\": 24\n      },\n      \"datasource\": {\n        \"type\": \"prometheus\"\
+    ,\n        \"uid\": \"prometheus\"\n      },\n      \"targets\": [\n        {\n\
+    \          \"refId\": \"A\",\n          \"expr\": \"sum(rate(vllm:prefix_cache_hits_total[1m]))\
+    \ / clamp_min(sum(rate(vllm:prefix_cache_queries_total[1m])), 1e-9) * 100\",\n\
+    \          \"legendFormat\": \"hit rate %\"\n        }\n      ],\n      \"fieldConfig\"\
+    : {\n        \"defaults\": {\n          \"unit\": \"percent\",\n          \"custom\"\
+    : {\n            \"drawStyle\": \"line\",\n            \"lineWidth\": 1,\n   \
+    \         \"fillOpacity\": 8,\n            \"showPoints\": \"never\"\n       \
+    \   }\n        },\n        \"overrides\": []\n      },\n      \"options\": {\n\
+    \        \"legend\": {\n          \"displayMode\": \"list\",\n          \"placement\"\
+    : \"bottom\"\n        },\n        \"tooltip\": {\n          \"mode\": \"multi\"\
+    ,\n          \"sort\": \"none\"\n        }\n      }\n    },\n    {\n      \"id\"\
+    : 8,\n      \"type\": \"timeseries\",\n      \"title\": \"TTFT (ms)\",\n     \
+    \ \"description\": \"首 token 延迟：排队 + prefill\",\n      \"gridPos\": {\n      \
+    \  \"h\": 8,\n        \"w\": 12,\n        \"x\": 12,\n        \"y\": 24\n    \
+    \  },\n      \"datasource\": {\n        \"type\": \"prometheus\",\n        \"\
+    uid\": \"prometheus\"\n      },\n      \"targets\": [\n        {\n          \"\
+    refId\": \"A\",\n          \"expr\": \"histogram_quantile(0.5, sum by (le) (rate(vllm:time_to_first_token_seconds_bucket[1m])))\
+    \ * 1000\",\n          \"legendFormat\": \"p50\"\n        },\n        {\n    \
+    \      \"refId\": \"B\",\n          \"expr\": \"histogram_quantile(0.99, sum by\
+    \ (le) (rate(vllm:time_to_first_token_seconds_bucket[1m]))) * 1000\",\n      \
+    \    \"legendFormat\": \"p99\"\n        }\n      ],\n      \"fieldConfig\": {\n\
+    \        \"defaults\": {\n          \"unit\": \"ms\",\n          \"custom\": {\n\
+    \            \"drawStyle\": \"line\",\n            \"lineWidth\": 1,\n       \
+    \     \"fillOpacity\": 8,\n            \"showPoints\": \"never\"\n          }\n\
+    \        },\n        \"overrides\": []\n      },\n      \"options\": {\n     \
+    \   \"legend\": {\n          \"displayMode\": \"list\",\n          \"placement\"\
+    : \"bottom\"\n        },\n        \"tooltip\": {\n          \"mode\": \"multi\"\
+    ,\n          \"sort\": \"none\"\n        }\n      }\n    },\n    {\n      \"id\"\
+    : 9,\n      \"type\": \"timeseries\",\n      \"title\": \"TPOT (ms)\",\n     \
+    \ \"description\": \"每请求平均 TPOT（decode 速度）\",\n      \"gridPos\": {\n        \"\
+    h\": 8,\n        \"w\": 12,\n        \"x\": 0,\n        \"y\": 32\n      },\n\
+    \      \"datasource\": {\n        \"type\": \"prometheus\",\n        \"uid\":\
+    \ \"prometheus\"\n      },\n      \"targets\": [\n        {\n          \"refId\"\
+    : \"A\",\n          \"expr\": \"histogram_quantile(0.5, sum by (le) (rate(vllm:request_time_per_output_token_seconds_bucket[1m])))\
+    \ * 1000\",\n          \"legendFormat\": \"p50\"\n        },\n        {\n    \
+    \      \"refId\": \"B\",\n          \"expr\": \"histogram_quantile(0.99, sum by\
+    \ (le) (rate(vllm:request_time_per_output_token_seconds_bucket[1m]))) * 1000\"\
+    ,\n          \"legendFormat\": \"p99\"\n        }\n      ],\n      \"fieldConfig\"\
+    : {\n        \"defaults\": {\n          \"unit\": \"ms\",\n          \"custom\"\
+    : {\n            \"drawStyle\": \"line\",\n            \"lineWidth\": 1,\n   \
+    \         \"fillOpacity\": 8,\n            \"showPoints\": \"never\"\n       \
+    \   }\n        },\n        \"overrides\": []\n      },\n      \"options\": {\n\
+    \        \"legend\": {\n          \"displayMode\": \"list\",\n          \"placement\"\
+    : \"bottom\"\n        },\n        \"tooltip\": {\n          \"mode\": \"multi\"\
+    ,\n          \"sort\": \"none\"\n        }\n      }\n    },\n    {\n      \"id\"\
+    : 10,\n      \"type\": \"timeseries\",\n      \"title\": \"Inter-token latency\
+    \ (ms)\",\n      \"description\": \"逐 token 间隔（ITL）；prefill 抢占会造成长尾毛刺\",\n   \
+    \   \"gridPos\": {\n        \"h\": 8,\n        \"w\": 12,\n        \"x\": 12,\n\
+    \        \"y\": 32\n      },\n      \"datasource\": {\n        \"type\": \"prometheus\"\
+    ,\n        \"uid\": \"prometheus\"\n      },\n      \"targets\": [\n        {\n\
+    \          \"refId\": \"A\",\n          \"expr\": \"histogram_quantile(0.5, sum\
+    \ by (le) (rate(vllm:inter_token_latency_seconds_bucket[1m]))) * 1000\",\n   \
+    \       \"legendFormat\": \"p50\"\n        },\n        {\n          \"refId\"\
+    : \"B\",\n          \"expr\": \"histogram_quantile(0.99, sum by (le) (rate(vllm:inter_token_latency_seconds_bucket[1m])))\
+    \ * 1000\",\n          \"legendFormat\": \"p99\"\n        }\n      ],\n      \"\
+    fieldConfig\": {\n        \"defaults\": {\n          \"unit\": \"ms\",\n     \
+    \     \"custom\": {\n            \"drawStyle\": \"line\",\n            \"lineWidth\"\
+    : 1,\n            \"fillOpacity\": 8,\n            \"showPoints\": \"never\"\n\
+    \          }\n        },\n        \"overrides\": []\n      },\n      \"options\"\
+    : {\n        \"legend\": {\n          \"displayMode\": \"list\",\n          \"\
+    placement\": \"bottom\"\n        },\n        \"tooltip\": {\n          \"mode\"\
+    : \"multi\",\n          \"sort\": \"none\"\n        }\n      }\n    },\n    {\n\
+    \      \"id\": 11,\n      \"type\": \"timeseries\",\n      \"title\": \"E2E latency\
+    \ (ms)\",\n      \"description\": \"端到端延迟\",\n      \"gridPos\": {\n        \"\
+    h\": 8,\n        \"w\": 12,\n        \"x\": 0,\n        \"y\": 40\n      },\n\
+    \      \"datasource\": {\n        \"type\": \"prometheus\",\n        \"uid\":\
+    \ \"prometheus\"\n      },\n      \"targets\": [\n        {\n          \"refId\"\
+    : \"A\",\n          \"expr\": \"histogram_quantile(0.5, sum by (le) (rate(vllm:e2e_request_latency_seconds_bucket[1m])))\
+    \ * 1000\",\n          \"legendFormat\": \"p50\"\n        },\n        {\n    \
+    \      \"refId\": \"B\",\n          \"expr\": \"histogram_quantile(0.99, sum by\
+    \ (le) (rate(vllm:e2e_request_latency_seconds_bucket[1m]))) * 1000\",\n      \
+    \    \"legendFormat\": \"p99\"\n        }\n      ],\n      \"fieldConfig\": {\n\
+    \        \"defaults\": {\n          \"unit\": \"ms\",\n          \"custom\": {\n\
+    \            \"drawStyle\": \"line\",\n            \"lineWidth\": 1,\n       \
+    \     \"fillOpacity\": 8,\n            \"showPoints\": \"never\"\n          }\n\
+    \        },\n        \"overrides\": []\n      },\n      \"options\": {\n     \
+    \   \"legend\": {\n          \"displayMode\": \"list\",\n          \"placement\"\
+    : \"bottom\"\n        },\n        \"tooltip\": {\n          \"mode\": \"multi\"\
+    ,\n          \"sort\": \"none\"\n        }\n      }\n    },\n    {\n      \"id\"\
+    : 12,\n      \"type\": \"timeseries\",\n      \"title\": \"Queue time (ms)\",\n\
+    \      \"description\": \"排队时间；TTFT 上升时用来区分是排队还是 prefill 变慢\",\n      \"gridPos\"\
+    : {\n        \"h\": 8,\n        \"w\": 12,\n        \"x\": 12,\n        \"y\"\
+    : 40\n      },\n      \"datasource\": {\n        \"type\": \"prometheus\",\n \
+    \       \"uid\": \"prometheus\"\n      },\n      \"targets\": [\n        {\n \
+    \         \"refId\": \"A\",\n          \"expr\": \"histogram_quantile(0.5, sum\
+    \ by (le) (rate(vllm:request_queue_time_seconds_bucket[1m]))) * 1000\",\n    \
+    \      \"legendFormat\": \"p50\"\n        },\n        {\n          \"refId\":\
+    \ \"B\",\n          \"expr\": \"histogram_quantile(0.99, sum by (le) (rate(vllm:request_queue_time_seconds_bucket[1m])))\
+    \ * 1000\",\n          \"legendFormat\": \"p99\"\n        }\n      ],\n      \"\
+    fieldConfig\": {\n        \"defaults\": {\n          \"unit\": \"ms\",\n     \
+    \     \"custom\": {\n            \"drawStyle\": \"line\",\n            \"lineWidth\"\
+    : 1,\n            \"fillOpacity\": 8,\n            \"showPoints\": \"never\"\n\
+    \          }\n        },\n        \"overrides\": []\n      },\n      \"options\"\
+    : {\n        \"legend\": {\n          \"displayMode\": \"list\",\n          \"\
+    placement\": \"bottom\"\n        },\n        \"tooltip\": {\n          \"mode\"\
+    : \"multi\",\n          \"sort\": \"none\"\n        }\n      }\n    },\n    {\n\
+    \      \"id\": 13,\n      \"type\": \"timeseries\",\n      \"title\": \"Prefill\
+    \ / Decode time (ms)\",\n      \"description\": \"把请求耗时拆成 prefill 与 decode 两段（p50）\"\
+    ,\n      \"gridPos\": {\n        \"h\": 8,\n        \"w\": 12,\n        \"x\"\
+    : 0,\n        \"y\": 48\n      },\n      \"datasource\": {\n        \"type\":\
+    \ \"prometheus\",\n        \"uid\": \"prometheus\"\n      },\n      \"targets\"\
+    : [\n        {\n          \"refId\": \"A\",\n          \"expr\": \"histogram_quantile(0.5,\
+    \ sum by (le) (rate(vllm:request_prefill_time_seconds_bucket[1m]))) * 1000\",\n\
+    \          \"legendFormat\": \"prefill p50\"\n        },\n        {\n        \
+    \  \"refId\": \"B\",\n          \"expr\": \"histogram_quantile(0.5, sum by (le)\
+    \ (rate(vllm:request_decode_time_seconds_bucket[1m]))) * 1000\",\n          \"\
+    legendFormat\": \"decode p50\"\n        }\n      ],\n      \"fieldConfig\": {\n\
+    \        \"defaults\": {\n          \"unit\": \"ms\",\n          \"custom\": {\n\
+    \            \"drawStyle\": \"line\",\n            \"lineWidth\": 1,\n       \
+    \     \"fillOpacity\": 8,\n            \"showPoints\": \"never\"\n          }\n\
+    \        },\n        \"overrides\": []\n      },\n      \"options\": {\n     \
+    \   \"legend\": {\n          \"displayMode\": \"list\",\n          \"placement\"\
+    : \"bottom\"\n        },\n        \"tooltip\": {\n          \"mode\": \"multi\"\
+    ,\n          \"sort\": \"none\"\n        }\n      }\n    },\n    {\n      \"id\"\
+    : 14,\n      \"type\": \"timeseries\",\n      \"title\": \"GPU utilization\",\n\
+    \      \"description\": \"GPU 利用率（来自 nvidia-smi exporter）\",\n      \"gridPos\"\
+    : {\n        \"h\": 8,\n        \"w\": 12,\n        \"x\": 12,\n        \"y\"\
+    : 48\n      },\n      \"datasource\": {\n        \"type\": \"prometheus\",\n \
+    \       \"uid\": \"prometheus\"\n      },\n      \"targets\": [\n        {\n \
+    \         \"refId\": \"A\",\n          \"expr\": \"avg by (hostname) (DCGM_FI_DEV_GPU_UTIL_RATIO)\
+    \ * 100\",\n          \"legendFormat\": \"{{hostname}} util %\"\n        }\n \
+    \     ],\n      \"fieldConfig\": {\n        \"defaults\": {\n          \"unit\"\
+    : \"percent\",\n          \"custom\": {\n            \"drawStyle\": \"line\",\n\
+    \            \"lineWidth\": 1,\n            \"fillOpacity\": 8,\n            \"\
+    showPoints\": \"never\"\n          }\n        },\n        \"overrides\": []\n\
+    \      },\n      \"options\": {\n        \"legend\": {\n          \"displayMode\"\
+    : \"list\",\n          \"placement\": \"bottom\"\n        },\n        \"tooltip\"\
+    : {\n          \"mode\": \"multi\",\n          \"sort\": \"none\"\n        }\n\
+    \      }\n    },\n    {\n      \"id\": 15,\n      \"type\": \"timeseries\",\n\
+    \      \"title\": \"GPU memory\",\n      \"description\": \"显存占用：vLLM 会预分配 KV\
+    \ 池，所以几乎不随负载变化\",\n      \"gridPos\": {\n        \"h\": 8,\n        \"w\": 12,\n\
+    \        \"x\": 0,\n        \"y\": 56\n      },\n      \"datasource\": {\n   \
+    \     \"type\": \"prometheus\",\n        \"uid\": \"prometheus\"\n      },\n \
+    \     \"targets\": [\n        {\n          \"refId\": \"A\",\n          \"expr\"\
+    : \"sum by (hostname) (DCGM_FI_DEV_FB_USED_BYTES)\",\n          \"legendFormat\"\
+    : \"{{hostname}} used\"\n        },\n        {\n          \"refId\": \"B\",\n\
+    \          \"expr\": \"sum by (hostname) (DCGM_FI_DEV_FB_USED_BYTES + DCGM_FI_DEV_FB_FREE_BYTES)\"\
+    ,\n          \"legendFormat\": \"{{hostname}} total\"\n        }\n      ],\n \
+    \     \"fieldConfig\": {\n        \"defaults\": {\n          \"unit\": \"bytes\"\
+    ,\n          \"custom\": {\n            \"drawStyle\": \"line\",\n           \
+    \ \"lineWidth\": 1,\n            \"fillOpacity\": 8,\n            \"showPoints\"\
+    : \"never\"\n          }\n        },\n        \"overrides\": []\n      },\n  \
+    \    \"options\": {\n        \"legend\": {\n          \"displayMode\": \"list\"\
+    ,\n          \"placement\": \"bottom\"\n        },\n        \"tooltip\": {\n \
+    \         \"mode\": \"multi\",\n          \"sort\": \"none\"\n        }\n    \
+    \  }\n    },\n    {\n      \"id\": 16,\n      \"type\": \"timeseries\",\n    \
+    \  \"title\": \"GPU power\",\n      \"description\": \"功耗；接近 TDP（4090D 约 425W）说明\
+    \ GPU 侧接近饱和\",\n      \"gridPos\": {\n        \"h\": 8,\n        \"w\": 12,\n\
+    \        \"x\": 12,\n        \"y\": 56\n      },\n      \"datasource\": {\n  \
+    \      \"type\": \"prometheus\",\n        \"uid\": \"prometheus\"\n      },\n\
+    \      \"targets\": [\n        {\n          \"refId\": \"A\",\n          \"expr\"\
+    : \"avg by (hostname) (DCGM_FI_DEV_BOARD_POWER_WATTS)\",\n          \"legendFormat\"\
+    : \"{{hostname}} power W\"\n        }\n      ],\n      \"fieldConfig\": {\n  \
+    \      \"defaults\": {\n          \"unit\": \"watt\",\n          \"custom\": {\n\
+    \            \"drawStyle\": \"line\",\n            \"lineWidth\": 1,\n       \
+    \     \"fillOpacity\": 8,\n            \"showPoints\": \"never\"\n          }\n\
+    \        },\n        \"overrides\": []\n      },\n      \"options\": {\n     \
+    \   \"legend\": {\n          \"displayMode\": \"list\",\n          \"placement\"\
+    : \"bottom\"\n        },\n        \"tooltip\": {\n          \"mode\": \"multi\"\
+    ,\n          \"sort\": \"none\"\n        }\n      }\n    },\n    {\n      \"id\"\
+    : 17,\n      \"type\": \"timeseries\",\n      \"title\": \"GPU temperature\",\n\
+    \      \"description\": \"GPU 温度\",\n      \"gridPos\": {\n        \"h\": 8,\n\
+    \        \"w\": 12,\n        \"x\": 0,\n        \"y\": 64\n      },\n      \"\
+    datasource\": {\n        \"type\": \"prometheus\",\n        \"uid\": \"prometheus\"\
+    \n      },\n      \"targets\": [\n        {\n          \"refId\": \"A\",\n   \
+    \       \"expr\": \"avg by (hostname) (DCGM_FI_DEV_GPU_TEMP_CELSIUS)\",\n    \
+    \      \"legendFormat\": \"{{hostname}} temp C\"\n        }\n      ],\n      \"\
+    fieldConfig\": {\n        \"defaults\": {\n          \"unit\": \"celsius\",\n\
+    \          \"custom\": {\n            \"drawStyle\": \"line\",\n            \"\
+    lineWidth\": 1,\n            \"fillOpacity\": 8,\n            \"showPoints\":\
+    \ \"never\"\n          }\n        },\n        \"overrides\": []\n      },\n  \
+    \    \"options\": {\n        \"legend\": {\n          \"displayMode\": \"list\"\
+    ,\n          \"placement\": \"bottom\"\n        },\n        \"tooltip\": {\n \
+    \         \"mode\": \"multi\",\n          \"sort\": \"none\"\n        }\n    \
+    \  }\n    },\n    {\n      \"id\": 18,\n      \"type\": \"timeseries\",\n    \
+    \  \"title\": \"GPU SM clock\",\n      \"description\": \"SM 频率；满载时下降说明撞到功耗/温度墙\"\
+    ,\n      \"gridPos\": {\n        \"h\": 8,\n        \"w\": 12,\n        \"x\"\
+    : 12,\n        \"y\": 64\n      },\n      \"datasource\": {\n        \"type\"\
+    : \"prometheus\",\n        \"uid\": \"prometheus\"\n      },\n      \"targets\"\
+    : [\n        {\n          \"refId\": \"A\",\n          \"expr\": \"avg by (hostname)\
+    \ (DCGM_FI_DEV_SM_CLOCK)\",\n          \"legendFormat\": \"{{hostname}} SM clock\
+    \ MHz\"\n        }\n      ],\n      \"fieldConfig\": {\n        \"defaults\":\
+    \ {\n          \"unit\": \"short\",\n          \"custom\": {\n            \"drawStyle\"\
+    : \"line\",\n            \"lineWidth\": 1,\n            \"fillOpacity\": 8,\n\
+    \            \"showPoints\": \"never\"\n          }\n        },\n        \"overrides\"\
+    : []\n      },\n      \"options\": {\n        \"legend\": {\n          \"displayMode\"\
+    : \"list\",\n          \"placement\": \"bottom\"\n        },\n        \"tooltip\"\
+    : {\n          \"mode\": \"multi\",\n          \"sort\": \"none\"\n        }\n\
+    \      }\n    }\n  ],\n  \"refresh\": \"10s\",\n  \"schemaVersion\": 39,\n  \"\
+    tags\": [\n    \"llm\",\n    \"vllm\",\n    \"sre\",\n    \"k8s\"\n  ],\n  \"\
+    templating\": {\n    \"list\": []\n  },\n  \"time\": {\n    \"from\": \"now-15m\"\
+    ,\n    \"to\": \"now\"\n  },\n  \"timepicker\": {},\n  \"timezone\": \"\",\n \
+    \ \"title\": \"LLM Inference Overview (K8s)\",\n  \"uid\": \"llm-k8s-overview\"\
+    ,\n  \"version\": 1\n}"

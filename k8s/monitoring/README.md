@@ -86,3 +86,43 @@ kube-prometheus-stack 自带一批 K8s dashboard；LLM/GPU 的专用 dashboard �
   ServiceMonitor 的 `port` 一致。
 - Grafana 登录失败：默认 admin 密码由 values 设置；也可以从 secret 读（chart 默认随机），
   但本 values 已显式设成 admin123。
+
+## 6. Grafana dashboard
+
+`llm-k8s-dashboard.json` 是从旧的 `monitoring/grafana/dashboards/llm-overview.json`
+改来的 18 面板 dashboard：vLLM 指标 + 新 DCGM 指标名 + 每个 hostname 一条 GPU 曲线。
+
+应用配置（sidecar 会自动发现 `grafana_dashboard=1` 的 ConfigMap）：
+
+```bash
+sudo k3s kubectl apply -f llm-dashboard-configmap.yaml
+sudo k3s kubectl -n monitoring get configmap llm-inference-dashboard
+```
+
+或者通过 Grafana API（不需要 port-forward，用临时 curl Pod）确认 dashboard 已加载：
+
+```bash
+sudo k3s kubectl run curl-debug --rm -it --restart=Never --image=curlimages/curl -- \
+  curl -s -u admin:admin123 \
+  'http://kube-prometheus-stack-grafana.monitoring.svc.cluster.local:80/api/search?type=dash-db'
+```
+
+## 7. 告警
+
+```bash
+sudo k3s kubectl apply -f prometheusrule-llm.yaml
+sudo k3s kubectl -n monitoring get prometheusrule
+```
+
+规则包含：vLLM / DCGM target down、waiting queue > 16、KV cache > 90%、
+preemptions、GPU 温度 > 85C、TTFT P95 > 500ms。
+
+查 `ALERTS`：
+
+```bash
+sudo k3s kubectl run curl-debug --rm -it --restart=Never --image=curlimages/curl -- \
+  curl -sG 'http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090/api/v1/query' \
+  --data-urlencode 'query=ALERTS'
+```
+
+> Alertmanager 已安装但暂未配置通知 receiver；先看 Prometheus 里规则和 ALERTS 状态。
