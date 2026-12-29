@@ -31,8 +31,16 @@
 ### 1.2 GPU（GPU Operator 的 DCGM exporter）
 
 - Service：`gpu-operator` namespace 的 `nvidia-dcgm-exporter:9400`
-- 关键指标：`DCGM_FI_DEV_GPU_UTIL`、`DCGM_FI_DEV_FB_USED`、`DCGM_FI_DEV_FB_FREE`、
-  `DCGM_FI_DEV_POWER_USAGE`、`DCGM_FI_DEV_GPU_TEMP`、`DCGM_FI_DEV_MEM_COPY_UTIL`
+  （26.7.3 的 GPU Operator 自带 dcgm-exporter 4.7，**指标名带单位后缀**：
+  `DCGM_FI_DEV_GPU_UTIL_RATIO`、`DCGM_FI_DEV_FB_USED_BYTES`、`DCGM_FI_DEV_FB_FREE_BYTES`、
+  `DCGM_FI_DEV_GPU_TEMP_CELSIUS`、`DCGM_FI_DEV_BOARD_POWER_WATTS`。
+  网上的旧教程常写 `DCGM_FI_DEV_GPU_UTIL` / `FB_USED` / `POWER_USAGE`，不要混用。）
+- 指标 label 里带有 `hostname`、`pod`、`namespace`、`container`，
+  可以按 vLLM Pod 做归因。实测 node3 的输出：
+  `FB_USED_BYTES≈2.437e10`（24.37 GB）、`GPU_TEMP_CELSIUS=37`、`GPU_UTIL_RATIO=0`
+  （idle 时），`DCGM_FI_SYSTEM_DRIVER_VERSION="580.95.05"`。
+- 用 Service 发一次 curl 只会被 kube-proxy 选到一个 exporter Pod（实测打到 node3）；
+  想看两台节点，要等 Prometheus 用 ServiceMonitor/Endpoints 逐个 endpoint 抓。
 - 关注：GPU 利用率是否和 vLLM 均衡；显存是否接近上限；是否温度/功耗墙；
   GPU 一直高但吞吐没升 → 瓶颈可能在 KV/调度/CPU。
 
@@ -135,7 +143,7 @@ sudo k3s kubectl -n gpu-operator get svc nvidia-dcgm-exporter
 sudo k3s kubectl -n gpu-operator port-forward svc/nvidia-dcgm-exporter 9400:9400
 # 另开终端
 curl -s http://127.0.0.1:9400/metrics | \
-  grep -E 'DCGM_FI_DEV_(GPU_UTIL|FB_USED|FB_FREE|POWER_USAGE|GPU_TEMP)' | head -20
+  grep -E 'DCGM_FI_DEV_(GPU_UTIL|FB_USED|FB_FREE|POWER|GPU_TEMP)' | head -20
 ```
 
 确认能拿到两类指标后，任务顺序是：
