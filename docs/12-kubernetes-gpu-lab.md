@@ -5,7 +5,10 @@
 > 目标：理解 Kubernetes 怎么把 GPU 变成可调度资源、一个 Pod 怎么拿多张卡、
 > 多节点集群怎么管 GPU；最后能在真实 GPU 集群上跑一个 vLLM 多卡部署。
 >
-> 状态（2026-12-27）：计划与 manifests 已就绪；阶段 0 尚未在本机执行（本机还没装 KWOK）。
+> 状态（2026-12-29）：已在 **Vast.ai 2×RTX 4090 VM** 上实际完成 2 节点 K3s +
+> GPU Operator + 2 个 vLLM 单卡副本，以及 2-GPU Pod Pending 验证；
+> 真实实验记录、踩坑和证据见 [14-real-k8s-gpu-cluster.md](14-real-k8s-gpu-cluster.md)。
+> 阶段 0 的 KWOK 模拟仍未执行（本机未装 KWOK）。
 
 ## 0. 先看现实约束
 
