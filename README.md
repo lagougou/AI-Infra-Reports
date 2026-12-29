@@ -117,6 +117,7 @@ AI-Infra-Reports/
 ├── charts/                        # 报告用图（PNG）
 └── k8s/
     ├── multigpu-sim/              # KWOK 虚拟 GPU 节点 + vLLM 调度 manifests
+    ├── multigpu-real/             # 真实 2 节点 GPU 集群：CUDA 冒烟 + vLLM manifests
     └── two-node-preflight.sh      # 候选 GPU 实例能否做 K8s 节点的预检
 ```
 

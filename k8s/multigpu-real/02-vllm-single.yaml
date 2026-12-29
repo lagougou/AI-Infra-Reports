@@ -1,0 +1,61 @@
+# 真实 2 节点 × 1×RTX 4090 集群：2 个单卡 vLLM 副本（每节点 1 个）。
+# Deployment 的 Recreate 策略避免升级时卡在没有空闲 GPU 的 rollout 上。
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm-single
+  namespace: llm
+spec:
+  replicas: 2
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: vllm-single
+  template:
+    metadata:
+      labels:
+        app: vllm-single
+    spec:
+      containers:
+      - name: vllm
+        image: vllm/vllm-openai:v0.26.0
+        imagePullPolicy: IfNotPresent
+        args:
+          - "--model"
+          - "Qwen/Qwen2.5-3B-Instruct"
+          - "--served-model-name"
+          - "qwen2.5-3b"
+          - "--tensor-parallel-size"
+          - "1"
+          - "--max-model-len"
+          - "8192"
+        env:
+          - name: VLLM_USE_FLASHINFER_SAMPLER
+            value: "0"
+          - name: HF_HOME
+            value: "/cache/huggingface"
+        ports:
+        - containerPort: 8000
+        resources:
+          requests:
+            cpu: "4"
+            memory: "16Gi"
+            nvidia.com/gpu: "1"
+          limits:
+            memory: "32Gi"
+            nvidia.com/gpu: "1"
+        volumeMounts:
+          - name: dshm
+            mountPath: /dev/shm
+          - name: hf-cache
+            mountPath: /cache/huggingface
+      volumes:
+        - name: dshm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 8Gi
+        - name: hf-cache
+          hostPath:
+            path: /var/lib/vllm/hf-cache
+            type: DirectoryOrCreate
