@@ -1,0 +1,18 @@
+# vLLM 的两个副本的稳定集群内入口。
+# ClusterIP 只能在集群内访问；本机测试用 kubectl port-forward svc/vllm 8000:8000。
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm
+  namespace: llm
+  labels:
+    app: vllm-single
+spec:
+  type: ClusterIP
+  selector:
+    app: vllm-single
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+      protocol: TCP

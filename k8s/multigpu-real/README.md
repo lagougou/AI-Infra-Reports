@@ -36,11 +36,20 @@ sudo k3s kubectl -n llm get pods -o wide -w
 
 访问测试（在 node1 上）：
 
+更规范的方式是创建一个 `Service` 作为稳定的集群内入口：
+
 ```bash
-sudo k3s kubectl -n llm port-forward deploy/vllm-single 8000:8000
+sudo k3s kubectl apply -f 04-vllm-service.yaml
+
+# ClusterIP 只能在集群内访问，做本机测试时用 port-forward
+sudo k3s kubectl -n llm port-forward svc/vllm 8000:8000
 # 另开一个终端或本机 SSH 隧道里：
 curl http://127.0.0.1:8000/v1/models
 ```
+
+`kubectl port-forward deploy/vllm-single` 只选一个 Pod，是调试手段；
+`port-forward svc/vllm` 通过 Service 的 Endpoints 选择一个后端，是更接近正式访问的入口。
+真正对集群外提供服务还需要 NodePort / LoadBalancer / Ingress，并考虑 TLS 和鉴权。
 
 ## 3. 验证“跨节点不能拼卡”
 
