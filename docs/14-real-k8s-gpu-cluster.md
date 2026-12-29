@@ -223,9 +223,22 @@ Events: Warning FailedScheduling ... 0/2 nodes are available:
 **含义**：`nvidia.com/gpu` 是按节点计数的 extended resource；一个 Pod 要求的 2 张 GPU 必须在
 同一台机器上。集群总数是 2，不代表它们能拼给同一个 Pod。
 
-> 更严格的对照实验：`kubectl -n llm scale deployment/vllm-single --replicas=0` 让两台各空出
-> 1 张卡（总空闲 2），再提交 2 卡 Pod，仍然会 Pending；这能排除“只是没有空闲 GPU”的解释。
-> 做完记得 `--replicas=2` 恢复。
+**已执行严格对照**：先把 `vllm-single` 缩到 0 个副本、确认两个 vLLM Pod 完全消失
+（`gpu-smoke` 是 Completed、不占 GPU），此时两台节点各空出 1 张 GPU、**总空闲 2 张**。
+再把同一个 2-GPU Pod 提交，Events 仍然是：
+
+```
+0/2 nodes are available: 2 Insufficient nvidia.com/gpu
+preemption: 0/2 nodes are available: 2 Preemption is not helpful for scheduling
+```
+
+所以它不是“没有空闲 GPU”，而是**调度器按节点记账，不会把两个节点各 1 张 GPU 合成一个 2 卡 Pod**。
+对照组做完后必须执行：
+
+```bash
+sudo k3s kubectl -n llm delete pod vllm-tp2-pending
+sudo k3s kubectl -n llm scale deployment vllm-single --replicas=2
+```
 
 ## 5. 局限 / 这个实验没做什么
 
