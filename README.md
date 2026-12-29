@@ -57,7 +57,9 @@
 **真实 2 节点实验**（Vast.ai 2×4090 → Tailscale → K3s → GPU Operator → vLLM → Service）见
 [14-real-k8s-gpu-cluster.md](docs/14-real-k8s-gpu-cluster.md)。
 **下一步**：K8s 的可观测性与调优实验计划（指标、对照实验矩阵）见
-[15-k8s-observability-tuning.md](docs/15-k8s-observability-tuning.md)。
+)[15-k8s-observability-tuning.md](docs/15-k8s-observability-tuning.md)。
+**Project 103 差距分析**：按外部 curriculum 的 LLM Deployment 项目逐项对照，见
+[16-project-103-gap-analysis.md](docs/16-project-103-gap-analysis.md)。
 
 ## 仓库结构
 
@@ -81,6 +83,7 @@ AI-Infra-Reports/
 │   ├── 13-cloud-gpu-pricing.md    # AWS/GCP/Azure GPU 价格与 2 节点预算
 │   ├── 14-real-k8s-gpu-cluster.md # 真实 2 节点 4090 K8s + GPU Operator + vLLM 实验
 │   ├── 15-k8s-observability-tuning.md # K8s vLLM 监控与调优实验计划
+│   ├── 16-project-103-gap-analysis.md # 外部 Project 103 差距分析
 │   └── img/                       # 演练截图
 ├── monitoring/                    # Prometheus + Grafana + Alertmanager + GPU exporter
 │   ├── install.sh / stop.sh       # 一键部署 / 停止
