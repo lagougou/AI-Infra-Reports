@@ -56,6 +56,8 @@
 云 GPU 价格对比见 [13-cloud-gpu-pricing.md](docs/13-cloud-gpu-pricing.md)；
 **真实 2 节点实验**（Vast.ai 2×4090 → Tailscale → K3s → GPU Operator → vLLM → Service）见
 [14-real-k8s-gpu-cluster.md](docs/14-real-k8s-gpu-cluster.md)。
+**下一步**：K8s 的可观测性与调优实验计划（指标、对照实验矩阵）见
+[15-k8s-observability-tuning.md](docs/15-k8s-observability-tuning.md)。
 
 ## 仓库结构
 
@@ -78,6 +80,7 @@ AI-Infra-Reports/
 │   ├── 12-kubernetes-gpu-lab.md   # K8s 多卡管理实验（KWOK 模拟 → 真集群）
 │   ├── 13-cloud-gpu-pricing.md    # AWS/GCP/Azure GPU 价格与 2 节点预算
 │   ├── 14-real-k8s-gpu-cluster.md # 真实 2 节点 4090 K8s + GPU Operator + vLLM 实验
+│   ├── 15-k8s-observability-tuning.md # K8s vLLM 监控与调优实验计划
 │   └── img/                       # 演练截图
 ├── monitoring/                    # Prometheus + Grafana + Alertmanager + GPU exporter
 │   ├── install.sh / stop.sh       # 一键部署 / 停止
