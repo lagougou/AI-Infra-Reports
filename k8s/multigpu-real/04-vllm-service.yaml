@@ -1,9 +1,11 @@
 # vLLM 的两个副本的稳定集群内入口。
-# ClusterIP 只能在集群内访问；本机测试用 kubectl port-forward svc/vllm 8000:8000。
+# ClusterIP 只能在集群内访问；本机测试用 kubectl port-forward svc/llm-api 8000:8000。
+# 注意：不要把这个 Service 命名成 vllm。Kubernetes 会注入 VLLM_PORT=tcp://... 给 Pod，
+# 和 vLLM 自己的 VLLM_PORT 环境变量冲突，导致 vLLM 启动失败。
 apiVersion: v1
 kind: Service
 metadata:
-  name: vllm
+  name: llm-api
   namespace: llm
   labels:
     app: vllm-single

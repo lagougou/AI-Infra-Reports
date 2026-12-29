@@ -16,7 +16,7 @@
 | K3s | v1.37.4+k3s1，server + agent；flannel 走 Tailscale |
 | GPU Operator | v26.7.3；`driver.enabled=false`，复用宿主驱动 |
 | vLLM | 2 个单卡副本，`1/1 Running`，分别落在 node1 / node2 |
-| Service | ClusterIP `vllm`；集群内 DNS 请求返回 200，模型 `qwen2.5-3b` |
+| Service | ClusterIP `llm-api`；集群内 DNS 请求返回 200，模型 `qwen2.5-3b` |
 | 2-GPU Pod | `Pending`：`0/2 nodes are available: 2 Insufficient nvidia.com/gpu` |
 
 ![两个 vLLM Pod 分别运行在 k3s-node1 / k3s-node2](img/k8s-real-vllm-pods.jpg)
@@ -191,16 +191,25 @@ vllm-single-...-rzjkg  1/1 Running  node2  10.42.1.17
 
 ```bash
 kubectl run curl-debug --rm -it --restart=Never --image=curlimages/curl -- \
-  curl -v http://vllm.llm.svc.cluster.local:8000/v1/models
+  curl -v http://llm-api.llm.svc.cluster.local:8000/v1/models
 ```
 
 结果：
 
-- `vllm.llm.svc.cluster.local` 解析到 ClusterIP `10.43.191.120`
+- `llm-api.llm.svc.cluster.local` 解析到 Service ClusterIP
 - HTTP `200 OK`
 - JSON：`id: qwen2.5-3b`，`root: Qwen/Qwen2.5-3B-Instruct`，`max_model_len: 8192`
 
 这证明 `Service DNS → kube-proxy → 后端 Pod → vLLM API` 链路工作。
+
+> **踩坑：Service 名不能叫 `vllm`。** 第一次创建叫 `vllm` 的 Service 时请求成功；
+> 但把 Deployment 缩到 0 再扩回 2 后，新 Pod 都启动失败：
+> `ValueError: VLLM_PORT 'tcp://10.43.191.120:8000' appears to be a URI`。
+> 原因是 Kubernetes 默认为同 namespace 的 Service 向 Pod 注入
+> `VLLM_PORT=tcp://<ClusterIP>:<port>`，而 vLLM 自己也用 `VLLM_PORT` 环境变量，
+> 期望的是纯端口号。修复：Service 改名为 `llm-api`，并在 Deployment 模板中
+> 设 `enableServiceLinks: false`，然后重建 Pod。Service 对象本身在 Pod 创建后改名，
+> 不会更新已有 Pod 的环境变量，必须重建 Pod 才生效。
 
 ### 4.4 2 卡 Pod 不能跨节点
 
@@ -247,7 +256,7 @@ sudo k3s kubectl -n llm scale deployment vllm-single --replicas=2
 - 没有做 vLLM 吞吐 / 延迟压测，因此不能拿云上 4090 的数字与 AutoDL 4090D 直接对比。
 - 没有 HPA/KEDA、HPA 指标、MIG、时间片、配额、preemption 和 Ingress/TLS 鉴权。
 - 目前 Deployment 未加 readinessProbe；生产应加（避免模型还没加载就接流量）。
-- Service 是 ClusterIP，只在集群内可达；本机测试用 `kubectl port-forward svc/vllm 8000:8000`。
+- Service 是 ClusterIP（名字 `llm-api`），只在集群内可达；本机测试用 `kubectl port-forward svc/llm-api 8000:8000`。
 
 ## 6. 清理
 
@@ -266,5 +275,5 @@ sudo k3s kubectl delete namespace llm
 - `01-cuda-smoke.yaml`：1 卡 CUDA 冒烟
 - `02-vllm-single.yaml`：2 副本单卡 vLLM Deployment
 - `03-vllm-tp2-pending.yaml`：2 卡 Pod（应 Pending）
-- `04-vllm-service.yaml`：ClusterIP Service
+- `04-vllm-service.yaml`：ClusterIP Service（`llm-api`，避开 `VLLM_PORT` 注入）
 - [k8s/two-node-preflight.sh](../k8s/two-node-preflight.sh)：租机前的环境预检

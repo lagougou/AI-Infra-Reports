@@ -7,6 +7,7 @@ metadata:
   namespace: llm
 spec:
   restartPolicy: Never
+  enableServiceLinks: false
   containers:
   - name: vllm
     image: vllm/vllm-openai:v0.26.0

@@ -17,6 +17,8 @@ spec:
       labels:
         app: vllm-single
     spec:
+      # 防止叫 vllm 的 Service 向 Pod 注入 VLLM_PORT=tcp://...（与 vLLM 自己的 env 冲突）
+      enableServiceLinks: false
       containers:
       - name: vllm
         image: vllm/vllm-openai:v0.26.0
