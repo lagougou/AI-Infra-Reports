@@ -126,3 +126,61 @@ sudo k3s kubectl run curl-debug --rm -it --restart=Never --image=curlimages/curl
 ```
 
 > Alertmanager 已安装但暂未配置通知 receiver；先看 Prometheus 里规则和 ALERTS 状态。
+
+## 8. Jaeger + OTLP tracing
+
+`jaeger.yaml` 会部署 Jaeger all-in-one（in-memory storage）以及：
+
+- ClusterIP Service `jaeger`：`4317` OTLP gRPC、`4318` OTLP HTTP、`16686` UI
+- NodePort Service `jaeger-ui`：`30086`，只用 Tailscale 访问
+
+```bash
+sudo k3s kubectl apply -f jaeger.yaml
+sudo k3s kubectl -n monitoring get pods,svc | grep -E 'jaeger|NAME'
+```
+
+确认 Jaeger 的 OTLP/UI Service 能解析：
+
+```bash
+sudo k3s kubectl run curl-debug --rm -it --restart=Never --image=curlimages/curl -- \
+  curl -s http://jaeger.monitoring.svc.cluster.local:16686/api/services
+```
+
+`vllm-single` 的 Deployment manifest（`k8s/multigpu-real/02-vllm-single.yaml`）
+现在包含：
+
+- `--max-num-batched-tokens 1024`（E15-4 当前最佳）
+- `--otlp-traces-endpoint grpc://jaeger.monitoring.svc.cluster.local:4317`
+- `OTEL_SERVICE_NAME=vllm-single`
+
+应用更新后的 vLLM manifest：
+
+```bash
+curl -fsSL -o 02-vllm-single.yaml \
+  https://raw.githubusercontent.com/lagougou/AI-Infra-Reports/main/k8s/multigpu-real/02-vllm-single.yaml
+sudo k3s kubectl apply -f 02-vllm-single.yaml
+sudo k3s kubectl -n llm rollout status deployment/vllm-single --timeout=10m
+```
+
+用带 `traceparent` 的请求验证 client → vLLM 的 trace 上下文能连起来
+（trace id 为 `4bf92f3577b34da6a3ce929d0e0e4736`）：
+
+```bash
+sudo k3s kubectl run curl-debug --rm -it --restart=Never --image=curlimages/curl -- \
+  curl -s \
+  -H 'Content-Type: application/json' \
+  -H 'traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01' \
+  -d '{"model":"qwen2.5-3b","messages":[{"role":"user","content":"hello"}],"max_tokens":16,"stream":false}' \
+  http://llm-api.llm.svc.cluster.local:8000/v1/chat/completions
+```
+
+查询同一 trace：
+
+```bash
+sudo k3s kubectl run curl-debug --rm -it --restart=Never --image=curlimages/curl -- \
+  curl -s http://jaeger.monitoring.svc.cluster.local:16686/api/traces/4bf92f3577b34da6a3ce929d0e0e4736
+```
+
+如果没有结果，先看 `/api/services` 是否有 `vllm-single`，再查
+`/api/traces?service=vllm-single&limit=5`。UI 地址（Tailscale）：
+`http://100.95.127.9:30086`。

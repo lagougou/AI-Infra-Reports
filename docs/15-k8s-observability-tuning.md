@@ -4,6 +4,12 @@
 > 2 个 `vllm-single` 副本、Service `llm-api` 正常。
 > 本文件记录下一阶段的**指标口径、实验矩阵和测量协议**；结果出来后另补数据。
 
+> **2026-12-31 进度**：监控栈、E15-2 / E15-3 / E15-4 已完成，数据与结论见
+> [17-k8s-baseline-loadtest.md](17-k8s-baseline-loadtest.md)。
+> 当前最佳配置是 `max-num-batched-tokens=1024` + 2 副本；下一步是 E15-7
+> OpenTelemetry + Jaeger tracing。下文第五节是尚未执行时的旧计划，实际命令以
+> `k8s/monitoring/README.md` 的 "Jaeger + OTLP tracing" 一节为准。
+
 ## 0. 目标
 
 1. 把 **vLLM 服务指标 + GPU 硬件指标 + K8s 调度指标** 放到同一个监控视图里；

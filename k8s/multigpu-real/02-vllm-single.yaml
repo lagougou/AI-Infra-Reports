@@ -32,11 +32,17 @@ spec:
           - "1"
           - "--max-model-len"
           - "8192"
+          - "--max-num-batched-tokens"
+          - "1024"
+          - "--otlp-traces-endpoint"
+          - "grpc://jaeger.monitoring.svc.cluster.local:4317"
         env:
           - name: VLLM_USE_FLASHINFER_SAMPLER
             value: "0"
           - name: HF_HOME
             value: "/cache/huggingface"
+          - name: OTEL_SERVICE_NAME
+            value: "vllm-single"
         ports:
         - containerPort: 8000
         resources:
