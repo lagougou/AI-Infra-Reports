@@ -89,3 +89,36 @@ sudo k3s kubectl -n llm exec -it loadgen -- python3 /tmp/jaeger_llm_stats.py \
 - `--max-tokens 128` 用来排除手动发的那条 `max_tokens=16` 的验证请求；
 - bench.py 目前不发送 traceparent，每条请求仍会被 vLLM 记录，但 trace 彼此独立。
   如果要验证 client→vLLM 的完整链路，需要给 bench 客户端加 OTel instrumentation。
+
+## 4. 第一次 c=50 / 400 请求的 trace 聚合（tracing 开启）
+
+`python3 /tmp/jaeger_llm_stats.py --lookback 15m --max-tokens 128` 输出：
+`traces=405 matched_spans=402`（400 个正式请求 + 2 个 warmup；另有 3 条非 128 token 的验证请求）。
+
+| metric | n | p50 | p95 | p99 |
+|---|---:|---:|---:|---:|
+| TTFT | 402 | 167.4ms | **295.8ms** | 381.5ms |
+| queue | 402 | 29.17ms | **161.1ms** | 221.7ms |
+| prefill | 402 | 72.46ms | 123.1ms | 128.8ms |
+| decode | 402 | 779.4ms | 880.6ms | 908.6ms |
+| inference | 402 | 856.2ms | 959.6ms | 979.3ms |
+| e2e | 402 | 983.0ms | 1060.3ms | 1177.9ms |
+| prompt_tokens | 402 | 435 | 436 | 436 |
+| completion_tokens | 402 | 78 | 78 | 78 |
+| TTFT − queue − prefill | 402 | 26.04ms | 74.53ms | — |
+| e2e − inference | 402 | 81.29ms | 204.4ms | — |
+
+### 解读
+
+- **TTFT 的 p95 尾部主要来自 `time_in_queue`（161.1ms）**；prefill 的 p95 是 123.1ms，
+  且 p99 只到 128.8ms，比较稳定。说明 50 并发时，调度排队是 TTFT 变长的主要原因，
+  而不是 prefill 计算本身。
+- queue 的 p99 221.7ms + prefill 128.8ms 已经接近 TTFT p99 381.5ms（不同百分位，
+  不能严格相加）；还有一块 `TTFT − queue − prefill` 的开销，p95 约 74.5ms，
+  需要更细的 instrumentation 才能归因（tokenization/request processing 等）。
+- **不要用百分比相加**：表中的 p95 是分别对每个分布取分位，不是同一个请求的各段总和。
+  只能定性判断 queue 是最大来源。
+- 服务端 TTFT p95=295.8ms，低于之前客户端 bench 1024 的 p95 372–402ms；
+  二者差的是 HTTP/客户端调度等链路时间，需要把同一轮 bench 的 `trace_c50.csv`
+  拿来对比，不能直接当同一口径。
+- decode 的 p95 880.6ms、p99 908.6ms 很稳定；e2e p95 1060.3ms。
