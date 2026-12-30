@@ -1,0 +1,27 @@
+# 集群内压测 Pod：复用 vllm 镜像里的 Python/aiohttp；不申请 GPU。
+# 先创建 bench-script ConfigMap（见 README），再 apply 本文件。
+apiVersion: v1
+kind: Pod
+metadata:
+  name: loadgen
+  namespace: llm
+spec:
+  restartPolicy: Never
+  containers:
+    - name: loadgen
+      image: vllm/vllm-openai:v0.26.0
+      imagePullPolicy: IfNotPresent
+      command: ["sleep", "7200"]
+      resources:
+        requests:
+          cpu: "1"
+          memory: "2Gi"
+        limits:
+          memory: "4Gi"
+      volumeMounts:
+        - name: script
+          mountPath: /scripts
+  volumes:
+    - name: script
+      configMap:
+        name: bench-script

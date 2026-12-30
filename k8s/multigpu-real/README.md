@@ -79,3 +79,30 @@ sudo k3s kubectl delete namespace llm
 
 需要保留模型缓存时注意：缓存位于每个节点的 `/var/lib/vllm/hf-cache`，
 删 namespace 不会清掉它。
+
+
+## 5. 在集群内做基线压测
+
+用 `loadgen` Pod（集群内访问 `llm-api`，避免把 Mac 的 Tailscale 延迟算进去）。
+
+```bash
+curl -fsSL -o /tmp/bench.py \
+  https://raw.githubusercontent.com/lagougou/AI-Infra-Reports/main/scripts/bench.py
+
+sudo k3s kubectl -n llm create configmap bench-script \
+  --from-file=bench.py=/tmp/bench.py
+sudo k3s kubectl apply -f 05-loadgen-pod.yaml
+
+sudo k3s kubectl -n llm get pod loadgen -o wide
+sudo k3s kubectl -n llm exec -it loadgen -- python3 /scripts/bench.py \
+  --url http://llm-api.llm.svc.cluster.local:8000/v1/chat/completions \
+  --model qwen2.5-3b \
+  --concurrency 1,4,8,16,32,50 \
+  --max-tokens 128 --prompt-chars 800 \
+  --unique-prompt --out /tmp/baseline.csv
+
+sudo k3s kubectl -n llm cp loadgen:/tmp/baseline.csv ./baseline.csv
+```
+
+跑完后 `kubectl -n llm delete pod loadgen`。注意 `--model` 是 `qwen2.5-3b`，
+不是 `Qwen2.5-3B`（这是 `--served-model-name` 设置的名字）。
