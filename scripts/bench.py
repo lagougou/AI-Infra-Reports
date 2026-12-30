@@ -148,16 +148,20 @@ async def run_level(args, session, level, prompt, timeout):
         "ok": len(oks),
         "err": len(errs),
         "ttft_p50_ms": round(pct(ttfts, 50) * 1000, 1) if ttfts else "",
+        "ttft_p95_ms": round(pct(ttfts, 95) * 1000, 1) if ttfts else "",
         "ttft_p99_ms": round(pct(ttfts, 99) * 1000, 1) if ttfts else "",
         "tpot_p50_ms": round(pct(tpots, 50) * 1000, 1) if tpots else "",
+        "tpot_p95_ms": round(pct(tpots, 95) * 1000, 1) if tpots else "",
         "tpot_p99_ms": round(pct(tpots, 99) * 1000, 1) if tpots else "",
         "e2e_p50_ms": round(pct(e2es, 50) * 1000, 1) if e2es else "",
+        "e2e_p95_ms": round(pct(e2es, 95) * 1000, 1) if e2es else "",
         "req_per_s": round(len(oks) / wall, 2) if wall else "",
         "output_tokens": tokens,
         "tokens_per_s": round(tokens / wall, 1) if wall else "",
         "prompt_tokens_avg": round(in_tokens / len(oks), 1) if oks else "",
         "input_tokens_per_s": round(in_tokens / wall, 1) if wall else "",
         "itl_p50_ms": round(pct(itls, 50) * 1000, 1) if itls else "",
+        "itl_p95_ms": round(pct(itls, 95) * 1000, 1) if itls else "",
         "itl_p99_ms": round(pct(itls, 99) * 1000, 1) if itls else "",
     }
     if errs:
@@ -191,7 +195,7 @@ async def main():
             rows.append(row)
             print(
                 f"level={level:>3} ok={row['ok']}/{row['requests']} "
-                f"TTFT p50={row['ttft_p50_ms']}ms p99={row['ttft_p99_ms']}ms "
+                f"TTFT p50={row['ttft_p50_ms']}ms p95={row['ttft_p95_ms']}ms p99={row['ttft_p99_ms']}ms "
                 f"TPOT p50={row['tpot_p50_ms']}ms "
                 f"tokens/s={row['tokens_per_s']} req/s={row['req_per_s']}",
                 flush=True,

@@ -59,7 +59,9 @@
 **下一步**：K8s 的可观测性与调优实验计划（指标、对照实验矩阵）见
 )[15-k8s-observability-tuning.md](docs/15-k8s-observability-tuning.md)。
 **Project 103 差距分析**：按外部 curriculum 的 LLM Deployment 项目逐项对照，见
-[16-project-103-gap-analysis.md](docs/16-project-103-gap-analysis.md)。
+)[16-project-103-gap-analysis.md](docs/16-project-103-gap-analysis.md)。
+**K8s 基线压测**：2 副本 vLLM 的并发扫描结果见
+[17-k8s-baseline-loadtest.md](docs/17-k8s-baseline-loadtest.md)。
 
 ## 仓库结构
 
@@ -84,6 +86,7 @@ AI-Infra-Reports/
 │   ├── 14-real-k8s-gpu-cluster.md # 真实 2 节点 4090 K8s + GPU Operator + vLLM 实验
 │   ├── 15-k8s-observability-tuning.md # K8s vLLM 监控与调优实验计划
 │   ├── 16-project-103-gap-analysis.md # 外部 Project 103 差距分析
+│   ├── 17-k8s-baseline-loadtest.md # 2 副本 vLLM 基线负载测试
 │   └── img/                       # 演练截图
 ├── monitoring/                    # Prometheus + Grafana + Alertmanager + GPU exporter
 │   ├── install.sh / stop.sh       # 一键部署 / 停止

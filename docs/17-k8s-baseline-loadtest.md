@@ -1,0 +1,62 @@
+# 17 · K8s 两副本 vLLM 基线压测（E15-2/E15-3 第一轮）
+
+> 2026-12-31。2 台 Vast.ai RTX 4090（node1、node3），2 个 `vllm-single` 副本；
+> 集群内 `loadgen` Pod 经 Service `llm-api` 压测，避免把 Mac 到 Vast 的 Tailscale RTT
+> 算进 TTFT。Qwen2.5-3B-Instruct，`max-model-len=8192`，`max_tokens=128`，prompt 800 chars，
+> unique prompt（击穿 prefix cache），warmup 2。
+>
+> 单次运行，每档请求数 = max(concurrency×4, 8)，没有重复。因此低并发的 p99 样本很小。
+> 这是**基线**，不是最终结论。
+
+## 0. 原始结果
+
+| concurrency | req | ok | err | TTFT p50 | TTFT p99 | TPOT p50 | TPOT p99 | e2e p50 | req/s | out tok/s | prompt tok/req | in tok/s | ITL p50 | ITL p99 |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 8 | 8 | 0 | 39.2 ms | 44.9 ms | 7.7 ms | 7.7 ms | 631.3 ms | 1.58 | 123.5 | 435.4 | 689.6 | 7.7 ms | 23.1 ms |
+| 4 | 16 | 16 | 0 | 78.3 | 95.0 | 8.6 | 8.6 | 741.9 | 5.36 | 417.7 | 434.9 | 2328.9 | 8.6 | 25.9 |
+| 8 | 32 | 32 | 0 | 124.6 | 142.8 | 8.6 | 9.2 | 790.9 | 10.04 | 783.3 | 434.8 | 4366.4 | 8.7 | 26.4 |
+| 16 | 64 | 64 | 0 | 139.2 | 231.8 | 8.9 | 10.2 | 878.6 | 17.99 | 1404.5 | 435.0 | 7823.9 | 8.7 | 28.0 |
+| 32 | 128 | 128 | 0 | 213.1 | 352.7 | 9.9 | 15.2 | 985.1 | 31.33 | 2444.9 | 435.0 | 13628.3 | 8.5 | 80.7 |
+| 50 | 200 | 200 | 0 | 263.2 | 552.9 | 10.5 | 13.6 | 1168.5 | 41.3 | 3224.3 | 434.9 | 17958.4 | 8.8 | 79.9 |
+
+（`output_tokens` 总量：c=1 624 → c=50 15615；平均每请求约 78 output tokens。
+`tokens/s` 这里严格是 **output tokens/s**，input 吞吐另列 `input_tokens_per_s`。）
+
+## 1. 观察
+
+### 1.1 扩展 / 吞吐
+
+- 从 c=1 → c=50：**output tokens/s 123.5 → 3224.3（26.1×）**，
+  req/s 1.58 → 41.3（26.1×），并发是 50×。
+- 32 → 50 并发：并发 +56%，output tok/s 2444.9 → 3224.3（+31.9%），req/s +31.8%。
+  **还在上升，没看到明显饱和点**；50 并发不足以把两个 4090 压到吞吐平台。
+- 全部 448 个正式请求 + 各档 warmup，**err=0**。
+
+### 1.2 延迟
+
+- TTFT p50：39.2ms → 263.2ms（6.7×）；TTFT p99：44.9 → 552.9ms。
+- c≤32 时 TTFT p99 仍在 500ms 以下；**c=50 时 p99 已经 552.9ms**。
+- 单个请求的 TPOT p50 从 7.7 → 10.5ms，轻微变慢；e2e p50 631 → 1168ms。
+- ITL p99 在 c=32/50 升到约 80ms（低并发约 23–28ms），说明高并发下 prefill/调度对 decode
+  的干扰开始明显。这个现象以后用 vLLM 内部指标 / iteration details / trace 区分。
+- **注意**：当前 `bench.py` 之前只输出了 p50/p99，**没有 p95**。Project 103 的验收是
+  **50 并发下 TTFT P95 < 500ms**，目前不能判定是否达标（p50=263，p99=553，P95 在中间）。
+  已给 bench.py 加上 p95 字段，下一步需要重跑 c=50 并保留 2 个重复。
+
+### 1.3 还要补的证据
+
+- 每 Pod 的请求数（Service 负载是否均衡）还没查：
+  `sum by (pod) (increase(vllm:request_success_total[30m]))`。
+- 压测期间 GPU util / 显存 / 温度 / 队列 / KV% 的曲线还没导出：
+  用 Prometheus 查 `max_over_time(DCGM_FI_DEV_GPU_UTIL_RATIO[30m])`、
+  `max_over_time(vllm:kv_cache_usage_perc[30m])`、`max_over_time(vllm:num_requests_waiting[30m])`。
+- c=1 的 p99 只有 8 个样本，不能当统计结论。
+
+## 2. 下一步（按顺序）
+
+1. 用新版 `scripts/bench.py`（已有 p95）**重跑 c=50**，`requests-per-level` 设 400，
+   至少 2 次重复，确认 TTFT P95 是否 <500ms。
+2. 查 2 个 Pod 的请求数分配和 GPU util，确认没有“只有一个副本在干活”。
+3. E15-3：`replicas=1` vs `2`，同总并发 / 同每卡并发两种对照。
+4. E15-4：`max-num-batched-tokens` 1024 / 2048 / 4096 单变量 A/B。
+5. 最后上 Jaeger 的 OTel trace，用 `time_in_queue/prefill/decode` 解释 TTFT。
