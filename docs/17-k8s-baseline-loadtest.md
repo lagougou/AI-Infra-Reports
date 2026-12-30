@@ -76,14 +76,27 @@
   loadgen 在某个节点上，Service 会把它的一半请求转给另一个节点（节点间是 Tailscale）。
   下一步先做 per-pod 直连对照，再调 vLLM 参数，避免拿网络抖动当模型调参结果。
 
+### 1.5 直连单 Pod 对照（排除网络因素）
+
+- `loadgen` 所在节点：node1；vLLM Pod：node1 `10.42.0.74`、node3 `10.42.1.22`。
+- node1→node3 的 Tailscale RTT：**3ms**。
+
+| 目标 | conc | ok | TTFT p50 | TTFT p95 | TTFT p99 | TPOT p50 | out tok/s |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 直连 node1（同节点） | 50 | 400/400 | 435.3ms | 817.9ms | 898.4ms | 14.7ms | 2454.6 |
+| 直连 node3（跨节点） | 50 | 400/400 | 251.5ms | 776.0ms | 938.0ms | 16.5ms | 2105.6 |
+| Service `llm-api` | 50 | 400/400 | 228–267ms | 492–598ms | 621–1348ms | 10.7–11.3ms | 2959–3137 |
+
+**注意这不是同一个每卡负载**：Service c=50 会分到 2 个副本（约 25/副本），
+直连某 Pod c=50 是 50 个流全压 **1 张 GPU**（相当于 Service c≈100），所以直连更慢是预期的，
+不能拿它和 Service c=50 直接比较。两个直连对比的 p95 差 42ms，而节点间 RTT 只有 3ms，
+**没有证据说明跨节点网络拖慢了 TTFT**；尾部主要还是单副本的调度/prefill/排队。
+（本地 p50 反而比远程高、单卡吞吐本地反而高，节点 CPU/噪声差异也存在，不能从单次归因。）
+
 ## 2. 下一步（按顺序）
 
-1. **先查网络因素**：`kubectl -n llm get pod --show-labels -o wide` 找 loadgen 所在节点；
-   分别对两个 `vllm-single` Pod IP 直连跑 c=50，和 Service 结果对比——
-   `--url http://<podIP>:8000/v1/chat/completions`。如果两个 Pod IP 直连的 P95 都 <500ms，
-   而 Service 是 ~500–600ms，那尾部主要由跨节点网络/Service 转发引入。
-2. **E15-4 调参**：先固定 `--max-num-batched-tokens` 1024 / 2048 / 4096 三档，单变量、每档
-   2 次、c=50、unique prompt；重点看 TTFT p95 和 ITL p99。KV 只用了 3%，不用先调 KV 容量。
-3. **E15-3**：1 vs 2 副本（相同总并发 / 相同每卡并发），只有前面的测量口径稳定后再做。
-4. **Jaeger 的 OTel trace**：用 `time_in_queue/prefill/decode` 解释 TTFT 的尾部；
+1. **E15-4 调参**：`--max-num-batched-tokens` 2048（当前默认）/ 4096 / 1024，单变量、每档
+   2 次、Service c=50、unique prompt；重点看 TTFT p95 和 ITL p99。KV 只用了 3%，不用先调 KV 容量。
+2. **E15-3**：1 vs 2 副本（相同总并发 / 相同每卡并发），等测量口径稳定后再做。
+3. **Jaeger 的 OTel trace**：用 `time_in_queue/prefill/decode` 解释 TTFT 的尾部；
    trace 的 `llm_request` span 里已有这些属性。
