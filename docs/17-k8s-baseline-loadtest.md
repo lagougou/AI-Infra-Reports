@@ -61,11 +61,29 @@
 
 - c=1 的 p99 只有 8 个样本，不能当统计结论。
 
+### 1.4 c=50 重复验证（400 requests/run，含 p95）
+
+| run | ok | TTFT p50 | TTFT p95 | TTFT p99 | TPOT p50 | TPOT p95 | ITL p99 | req/s | out tok/s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| r1 | 400/400 | 266.7 ms | **597.5 ms** | 621.4 ms | 10.7 | 14.6 | 81.0 | 40.21 | 3137.2 |
+| r2 | 400/400 | 228.4 | **492.0** | 1347.5 | 11.3 | 16.0 | 116.1 | 37.91 | 2958.6 |
+
+- **一轮 P95 >500ms（597.5），一轮 P95 =492ms（勉强过）**。所以不能声称 50 并发下
+  “TTFT P95 <500ms 稳定达标”。波动很大：p95 相差 105ms，p99 从 621→1348ms，
+  output t/s 也有约 6% 的 run-to-run 差异（3137 vs 2959，baseline 3224）。
+- 两个 run 的错误数都是 0，所以尾部延迟不是请求失败。
+- 要区分是 **vLLM 内部排队/prefill** 还是 **Service 跨节点/Tailscale 网络** 导致的尾部：
+  loadgen 在某个节点上，Service 会把它的一半请求转给另一个节点（节点间是 Tailscale）。
+  下一步先做 per-pod 直连对照，再调 vLLM 参数，避免拿网络抖动当模型调参结果。
+
 ## 2. 下一步（按顺序）
 
-1. 用新版 `scripts/bench.py`（已有 p95）**重跑 c=50**，`requests-per-level` 设 400，
-   至少 2 次重复，确认 TTFT P95 是否 <500ms。
-2. E15-3：`replicas=1` vs `2`，同总并发 / 同每卡并发两种对照。
-3. E15-4：`max-num-batched-tokens` 1024 / 2048 / 4096 单变量 A/B；
-   注意 KV 只用了 3%，调参优先级先放在 batch/prefill，不用急着调 KV。
-4. 最后上 Jaeger 的 OTel trace，用 `time_in_queue/prefill/decode` 解释 TTFT。
+1. **先查网络因素**：`kubectl -n llm get pod --show-labels -o wide` 找 loadgen 所在节点；
+   分别对两个 `vllm-single` Pod IP 直连跑 c=50，和 Service 结果对比——
+   `--url http://<podIP>:8000/v1/chat/completions`。如果两个 Pod IP 直连的 P95 都 <500ms，
+   而 Service 是 ~500–600ms，那尾部主要由跨节点网络/Service 转发引入。
+2. **E15-4 调参**：先固定 `--max-num-batched-tokens` 1024 / 2048 / 4096 三档，单变量、每档
+   2 次、c=50、unique prompt；重点看 TTFT p95 和 ITL p99。KV 只用了 3%，不用先调 KV 容量。
+3. **E15-3**：1 vs 2 副本（相同总并发 / 相同每卡并发），只有前面的测量口径稳定后再做。
+4. **Jaeger 的 OTel trace**：用 `time_in_queue/prefill/decode` 解释 TTFT 的尾部；
+   trace 的 `llm_request` span 里已有这些属性。
