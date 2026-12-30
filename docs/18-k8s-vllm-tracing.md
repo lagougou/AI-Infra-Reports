@@ -122,3 +122,40 @@ sudo k3s kubectl -n llm exec -it loadgen -- python3 /tmp/jaeger_llm_stats.py \
   二者差的是 HTTP/客户端调度等链路时间，需要把同一轮 bench 的 `trace_c50.csv`
   拿来对比，不能直接当同一口径。
 - decode 的 p95 880.6ms、p99 908.6ms 很稳定；e2e p95 1060.3ms。
+
+## 5. 重要异常：tracing 开启后的客户端 c=50 退化
+
+上节服务端 tags 看起来正常，但**同一轮**的客户端 `bench.py`（`/tmp/trace_c50.csv`，400/400 ok）
+明显退化：
+
+| 指标 | 1024 无 tracing（r1/r2） | 1024 有 tracing（本轮） |
+|---|---:|---:|
+| TTFT p50 | 207.6 / 203.6 ms | 209.9 ms |
+| TTFT p95 | 402.1 / 372.2 ms | **1142.4 ms** |
+| TTFT p99 | 481.4 / 559.8 ms | 3147.2 ms |
+| e2e p95 | 1206.5 / 1293.3 ms | **4199.0 ms** |
+| req/s | 45.65 / 43.86 | 10.94 |
+| out tok/s | 3562.5 / 3423.8 | **853.7** |
+
+同一轮 Jaeger tags 的 TTFT p95 只有 295.8ms、e2e p95 1060ms，说明**瓶颈不在服务端
+的 prefill/queue，而在客户端/响应链路上的长时间停顿**。这不是正常的 tracing 小开销，
+不能用来做 SLO 结论。
+
+### 可疑根因（待验证）
+
+官方 `vllm/vllm-openai:v0.26.0` 镜像里是 `opentelemetry-sdk==1.40.0`（trace 的 Process
+里也能看到 `telemetry.sdk.version=1.40.0`）。vLLM issue
+[#60508](https://github.com/vllm-project/vllm/issues/60508) 报告：
+
+- 只要带 `--otlp-traces-endpoint`，`TracerProvider.get_tracer()` 每次调用会生成
+  `TracerMetrics` 并注册一个新的 `_ProxyMeter`；
+- 没有配置 MeterProvider 时这些对象永远留在全局 `_ProxyMeterProvider` 的 list 里；
+- Python heap 线性增长，gen-2 GC 停顿越来越长；生产中最终会出现 30–40 秒停顿甚至
+  liveness restart。
+- 该 issue 描述 v0.26.0 可复现；SDK 1.41.0 才有上游修复。Issue 本身还开着。
+
+需要做一个 A/B 才能确认：**先复跑一次 tracing on；若退化复现，再移除 OTLP endpoint
+关闭 tracing，确认基线是否回到 p95 ~400ms**。如果确认，可采用 issue 中的 workaround
+（通过 `--middleware` 在 tracing 初始化前设置
+`metrics.set_meter_provider(metrics.NoOpMeterProvider())`）或换用修复后的 SDK；
+在修复前不要在性能测试时打开 tracing。
