@@ -100,3 +100,34 @@
 2. **E15-3**：1 vs 2 副本（相同总并发 / 相同每卡并发），等测量口径稳定后再做。
 3. **Jaeger 的 OTel trace**：用 `time_in_queue/prefill/decode` 解释 TTFT 的尾部；
    trace 的 `llm_request` span 里已有这些属性。
+
+
+## 3. E15-4：`max-num-batched-tokens=4096`（第一轮）
+
+2026-12-31 02:40，在 node3 驱动重启恢复后，把 Deployment 的 args 加上
+`--max-num-batched-tokens 4096`，两个副本重建后，Service c=50、400 请求 ×2：
+
+| 配置 | run | TTFT p50 | TTFT p95 | TTFT p99 | TPOT p95 | ITL p99 | req/s | out tok/s |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| 2048（基线） | r1 | 266.7ms | 597.5ms | 621.4ms | 14.6ms | 81.0ms | 40.21 | 3137.2 |
+| 2048（基线） | r2 | 228.4 | 492.0 | 1347.5 | 16.0 | 116.1 | 37.91 | 2958.6 |
+| 4096 | r1 | 244.8 | **1459.7** | 2402.7 | 22.6 | 217.5 | 25.72 | 2006.7 |
+| 4096 | r2 | 303.2 | 582.5 | 1108.1 | 25.1 | 232.0 | 36.06 | 2814.2 |
+
+观察：
+
+- 4096 的 TTFT 尾部/ITL/TPOT 都明显更差：p95 平均约 1021ms（2048≈545），
+  ITL p99 从 81–116ms 变成 217–232ms，吞吐平均从 ~3048 降到 ~2410 output tok/s。
+- 大 prefill 预算可能让较长的 prefill 占用 step，decode 被阻塞，ITL 尾部变长；
+  这符合之前 `docs/08` 中 chunked prefill 预算的"更大 batch ↔ ITL 更差"的取舍。
+- 但两次 4096 之间仍有很大方差，且测量发生在 node3 驱动重启之后；要确认因果，需要
+  **A-B-A**：恢复 2048 再测，确认基线回来，再去测 1024 等其他档。
+
+**下一步**：
+
+```bash
+# 把 args[9] 从 4096 改回 2048（先用 get deploy 确认 args 下标）
+sudo k3s kubectl -n llm patch deployment vllm-single --type=json   -p '[{"op":"replace","path":"/spec/template/spec/containers/0/args/9","value":"2048"}]'
+```
+重建后重跑 c=50 ×2 作为 anchor（`bt2048_anchor_r1/r2.csv`）。若 P95 回到 ~500–600ms，
+再把 args[9] 改成 1024，跑 c=50 ×2；最后在 2048/1024/4096 中选综合最好的一档。
