@@ -43,20 +43,29 @@
   **50 并发下 TTFT P95 < 500ms**，目前不能判定是否达标（p50=263，p99=553，P95 在中间）。
   已给 bench.py 加上 p95 字段，下一步需要重跑 c=50 并保留 2 个重复。
 
-### 1.3 还要补的证据
+### 1.3 配套 Prometheus 证据（窗口 2h）
 
-- 每 Pod 的请求数（Service 负载是否均衡）还没查：
-  `sum by (pod) (increase(vllm:request_success_total[30m]))`。
-- 压测期间 GPU util / 显存 / 温度 / 队列 / KV% 的曲线还没导出：
-  用 Prometheus 查 `max_over_time(DCGM_FI_DEV_GPU_UTIL_RATIO[30m])`、
-  `max_over_time(vllm:kv_cache_usage_perc[30m])`、`max_over_time(vllm:num_requests_waiting[30m])`。
+- **Service 分布**：`increase(vllm:request_success_total[2h])`
+  按 pod 是 **1092.4 / 976.5**，合计约 2069 个成功请求 → **52.8% / 47.2%**。
+  两副本都在服务，偏差约 5.6%，不是单 Pod 粘住；HTTP keep-alive 下可以接受。
+- **GPU 利用率峰值**：`max_over_time(DCGM_FI_DEV_GPU_UTIL_RATIO[2h])`
+  两个 hostname 都是 **1.0 = 100%**，两卡都曾被压满（峰值，不是全程均值）。
+- **等待队列峰值**：`max_over_time(vllm:num_requests_waiting[2h])`
+  node1 **10**，node3 **11**；没有大规模排队积压。
+- **KV cache 峰值**：`max_over_time(vllm:kv_cache_usage_perc[2h])`
+  node1 **2.62%**，node3 **3.08%** → KV 远不是瓶颈（50 并发、128 output tokens）。
+
+**解读**：50 并发时 GPU 峰值已跑满、队列只有 10–11、KV 只用了 3%，说明瓶颈不是显存容量，
+更可能是算力/scheduler/小 batch 的 prefill、decode 调度。TTFT 的尾部要结合 queue time
+和 trace 再判断。注意 [2h] 窗口包含了多次测试与 warmup，不是单次 c=50 的精确窗口。
+
 - c=1 的 p99 只有 8 个样本，不能当统计结论。
 
 ## 2. 下一步（按顺序）
 
 1. 用新版 `scripts/bench.py`（已有 p95）**重跑 c=50**，`requests-per-level` 设 400，
    至少 2 次重复，确认 TTFT P95 是否 <500ms。
-2. 查 2 个 Pod 的请求数分配和 GPU util，确认没有“只有一个副本在干活”。
-3. E15-3：`replicas=1` vs `2`，同总并发 / 同每卡并发两种对照。
-4. E15-4：`max-num-batched-tokens` 1024 / 2048 / 4096 单变量 A/B。
-5. 最后上 Jaeger 的 OTel trace，用 `time_in_queue/prefill/decode` 解释 TTFT。
+2. E15-3：`replicas=1` vs `2`，同总并发 / 同每卡并发两种对照。
+3. E15-4：`max-num-batched-tokens` 1024 / 2048 / 4096 单变量 A/B；
+   注意 KV 只用了 3%，调参优先级先放在 batch/prefill，不用急着调 KV。
+4. 最后上 Jaeger 的 OTel trace，用 `time_in_queue/prefill/decode` 解释 TTFT。
