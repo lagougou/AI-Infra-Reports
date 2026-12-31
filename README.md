@@ -64,6 +64,8 @@
 [17-k8s-baseline-loadtest.md](docs/17-k8s-baseline-loadtest.md)。
 **OTel / Jaeger tracing**：第一条 `vllm-single llm_request` trace 的拆解和
 高并发下的统计方法见 [18-k8s-vllm-tracing.md](docs/18-k8s-vllm-tracing.md)。
+**K8s SRE 实验总结**：最终配置、SLO 结论和踩坑总汇见
+[19-k8s-sre-summary.md](docs/19-k8s-sre-summary.md)。
 
 ## 仓库结构
 
@@ -90,6 +92,7 @@ AI-Infra-Reports/
 │   ├── 16-project-103-gap-analysis.md # 外部 Project 103 差距分析
 │   ├── 17-k8s-baseline-loadtest.md # 2 副本 vLLM 基线负载测试
 │   ├── 18-k8s-vllm-tracing.md     # vLLM OTel + Jaeger trace 拆解
+│   ├── 19-k8s-sre-summary.md      # K8s GPU 推理 SRE 实验总结
 │   └── img/                       # 演练截图
 ├── monitoring/                    # Prometheus + Grafana + Alertmanager + GPU exporter
 │   ├── install.sh / stop.sh       # 一键部署 / 停止
