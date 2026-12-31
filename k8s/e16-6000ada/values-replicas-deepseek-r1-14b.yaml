@@ -1,0 +1,57 @@
+# E16 control: 2 independent vLLM engines, 1 GPU each (2 GPUs total).
+# Deploy into the new temporary 6000 Ada cluster, not the old 4090 cluster.
+nameOverride: vllm-single
+fullnameOverride: vllm-single
+appLabel: vllm-single
+replicaCount: 2
+
+model:
+  id: deepseek-ai/DeepSeek-R1-Distill-Qwen-14B
+  servedName: deepseek-r1-14b
+  maxModelLen: 8192
+  tensorParallelSize: 1
+
+engine:
+  maxNumBatchedTokens: 1024
+
+tracing:
+  enabled: false
+
+resources:
+  requests:
+    cpu: "4"
+    memory: "16Gi"
+    nvidia.com/gpu: "1"
+  limits:
+    memory: "32Gi"
+    nvidia.com/gpu: "1"
+
+dshm:
+  sizeLimit: 8Gi
+hfCache:
+  hostPath: /var/lib/vllm/hf-cache
+
+pdb:
+  enabled: true
+  minAvailable: 1
+
+autoscaling:
+  keda:
+    enabled: false
+
+monitoring:
+  namespace: monitoring
+  serviceMonitor:
+    enabled: false
+  prometheusRule:
+    enabled: false
+
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          labelSelector:
+            matchLabels:
+              app: vllm-single
+          topologyKey: kubernetes.io/hostname
