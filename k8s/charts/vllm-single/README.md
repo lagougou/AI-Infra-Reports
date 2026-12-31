@@ -111,9 +111,10 @@ Prometheus scaler 每 15s 查询：
 sum(vllm:num_requests_waiting) or vector(0)
 ```
 
-使用 `AverageValue`（阈值 8/pod）。这来自 E15 的数据：c=50、2 副本时每 Pod
-waiting p95 约 10–11，阈值为 8 可以保持 2 副本；如果只有 1 副本，queue 会增长
-并触发扩到 2。缩容有 300s cooldown + 300s stabilization，避免流量刚停就缩。
+使用 `AverageValue`（阈值 4/pod、5s 轮询）。这是第一轮 KEDA 试验后的修正：
+原阈值 8、15s 轮询时，c=50 的 63s 负载只在末尾短暂让 waiting 达到 10，HPA 到
+负载结束才扩到 2。先降低阈值/轮询间隔，再用更长的负载验证。缩容有 300s
+cooldown + 300s stabilization，避免流量刚停就缩。
 
 先安装 KEDA（需 KUBECONFIG）：
 

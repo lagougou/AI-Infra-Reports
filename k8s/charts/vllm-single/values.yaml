@@ -83,15 +83,16 @@ autoscaling:
     enabled: false
     minReplicaCount: 1
     maxReplicaCount: 2
-    pollingInterval: 15
+    pollingInterval: 5
     cooldownPeriod: 300
     scaleDownStabilizationSeconds: 300
     prometheusAddress: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090
     # Total waiting queue; AverageValue divides it by the current replica count.
-    # With 2 replicas, c=50 p95 had ~10 waiting per Pod, so threshold 8 keeps
-    # both replicas; at 1 replica the queue grows and triggers scale-up.
+    # First KEDA trial: max waiting was only 10 with threshold 8 and a 63s
+    # load; HPA scaled up only after the load ended. Lower the trigger to 4
+    # and poll every 5s for the next, longer test.
     query: sum(vllm:num_requests_waiting) or vector(0)
-    queueThreshold: "8"
+    queueThreshold: "4"
     activationThreshold: "2"
     metricName: vllm_waiting_queue
 
