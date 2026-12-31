@@ -67,39 +67,40 @@ data:
     : \"bottom\"\n        },\n        \"tooltip\": {\n          \"mode\": \"multi\"\
     ,\n          \"sort\": \"none\"\n        }\n      }\n    },\n    {\n      \"id\"\
     : 5,\n      \"type\": \"timeseries\",\n      \"title\": \"KV cache usage\",\n\
-    \      \"description\": \"KV cache 使用率；>90% 时 vLLM 可能开始抢占重算\",\n      \"gridPos\"\
-    : {\n        \"h\": 8,\n        \"w\": 12,\n        \"x\": 0,\n        \"y\":\
-    \ 16\n      },\n      \"datasource\": {\n        \"type\": \"prometheus\",\n \
+    \      \"description\": \"vllm:kv_cache_usage_perc * 100，按 Pod 显示（历史 Pod 的 series\
+    \ 也可能留在时间范围内）\",\n      \"gridPos\": {\n        \"h\": 8,\n        \"w\": 12,\n\
+    \        \"x\": 0,\n        \"y\": 16\n      },\n      \"datasource\": {\n   \
+    \     \"type\": \"prometheus\",\n        \"uid\": \"prometheus\"\n      },\n \
+    \     \"targets\": [\n        {\n          \"refId\": \"A\",\n          \"expr\"\
+    : \"vllm:kv_cache_usage_perc * 100\",\n          \"legendFormat\": \"{{pod}}\"\
+    \n        }\n      ],\n      \"fieldConfig\": {\n        \"defaults\": {\n   \
+    \       \"unit\": \"percent\",\n          \"custom\": {\n            \"drawStyle\"\
+    : \"line\",\n            \"lineWidth\": 1,\n            \"fillOpacity\": 8,\n\
+    \            \"showPoints\": \"never\"\n          }\n        },\n        \"overrides\"\
+    : []\n      },\n      \"options\": {\n        \"legend\": {\n          \"displayMode\"\
+    : \"list\",\n          \"placement\": \"bottom\"\n        },\n        \"tooltip\"\
+    : {\n          \"mode\": \"multi\",\n          \"sort\": \"none\"\n        }\n\
+    \      }\n    },\n    {\n      \"id\": 6,\n      \"type\": \"timeseries\",\n \
+    \     \"title\": \"Preemptions / s\",\n      \"description\": \"每秒抢占次数；非 0 说明\
+    \ KV 压力导致请求被抢占重算\",\n      \"gridPos\": {\n        \"h\": 8,\n        \"w\": 12,\n\
+    \        \"x\": 12,\n        \"y\": 16\n      },\n      \"datasource\": {\n  \
+    \      \"type\": \"prometheus\",\n        \"uid\": \"prometheus\"\n      },\n\
+    \      \"targets\": [\n        {\n          \"refId\": \"A\",\n          \"expr\"\
+    : \"sum(rate(vllm:num_preemptions_total[1m]))\",\n          \"legendFormat\":\
+    \ \"preemptions/s\"\n        }\n      ],\n      \"fieldConfig\": {\n        \"\
+    defaults\": {\n          \"unit\": \"short\",\n          \"custom\": {\n     \
+    \       \"drawStyle\": \"line\",\n            \"lineWidth\": 1,\n            \"\
+    fillOpacity\": 8,\n            \"showPoints\": \"never\"\n          }\n      \
+    \  },\n        \"overrides\": []\n      },\n      \"options\": {\n        \"legend\"\
+    : {\n          \"displayMode\": \"list\",\n          \"placement\": \"bottom\"\
+    \n        },\n        \"tooltip\": {\n          \"mode\": \"multi\",\n       \
+    \   \"sort\": \"none\"\n        }\n      }\n    },\n    {\n      \"id\": 7,\n\
+    \      \"type\": \"timeseries\",\n      \"title\": \"Prefix cache hit rate\",\n\
+    \      \"description\": \"前缀缓存命中率；共享 prompt 场景应接近 100%\",\n      \"gridPos\":\
+    \ {\n        \"h\": 8,\n        \"w\": 12,\n        \"x\": 0,\n        \"y\":\
+    \ 24\n      },\n      \"datasource\": {\n        \"type\": \"prometheus\",\n \
     \       \"uid\": \"prometheus\"\n      },\n      \"targets\": [\n        {\n \
-    \         \"refId\": \"A\",\n          \"expr\": \"vllm:kv_cache_usage_perc *\
-    \ 100\",\n          \"legendFormat\": \"KV usage %\"\n        }\n      ],\n  \
-    \    \"fieldConfig\": {\n        \"defaults\": {\n          \"unit\": \"percent\"\
-    ,\n          \"custom\": {\n            \"drawStyle\": \"line\",\n           \
-    \ \"lineWidth\": 1,\n            \"fillOpacity\": 8,\n            \"showPoints\"\
-    : \"never\"\n          }\n        },\n        \"overrides\": []\n      },\n  \
-    \    \"options\": {\n        \"legend\": {\n          \"displayMode\": \"list\"\
-    ,\n          \"placement\": \"bottom\"\n        },\n        \"tooltip\": {\n \
-    \         \"mode\": \"multi\",\n          \"sort\": \"none\"\n        }\n    \
-    \  }\n    },\n    {\n      \"id\": 6,\n      \"type\": \"timeseries\",\n     \
-    \ \"title\": \"Preemptions / s\",\n      \"description\": \"每秒抢占次数；非 0 说明 KV 压力导致请求被抢占重算\"\
-    ,\n      \"gridPos\": {\n        \"h\": 8,\n        \"w\": 12,\n        \"x\"\
-    : 12,\n        \"y\": 16\n      },\n      \"datasource\": {\n        \"type\"\
-    : \"prometheus\",\n        \"uid\": \"prometheus\"\n      },\n      \"targets\"\
-    : [\n        {\n          \"refId\": \"A\",\n          \"expr\": \"sum(rate(vllm:num_preemptions_total[1m]))\"\
-    ,\n          \"legendFormat\": \"preemptions/s\"\n        }\n      ],\n      \"\
-    fieldConfig\": {\n        \"defaults\": {\n          \"unit\": \"short\",\n  \
-    \        \"custom\": {\n            \"drawStyle\": \"line\",\n            \"lineWidth\"\
-    : 1,\n            \"fillOpacity\": 8,\n            \"showPoints\": \"never\"\n\
-    \          }\n        },\n        \"overrides\": []\n      },\n      \"options\"\
-    : {\n        \"legend\": {\n          \"displayMode\": \"list\",\n          \"\
-    placement\": \"bottom\"\n        },\n        \"tooltip\": {\n          \"mode\"\
-    : \"multi\",\n          \"sort\": \"none\"\n        }\n      }\n    },\n    {\n\
-    \      \"id\": 7,\n      \"type\": \"timeseries\",\n      \"title\": \"Prefix\
-    \ cache hit rate\",\n      \"description\": \"前缀缓存命中率；共享 prompt 场景应接近 100%\",\n\
-    \      \"gridPos\": {\n        \"h\": 8,\n        \"w\": 12,\n        \"x\": 0,\n\
-    \        \"y\": 24\n      },\n      \"datasource\": {\n        \"type\": \"prometheus\"\
-    ,\n        \"uid\": \"prometheus\"\n      },\n      \"targets\": [\n        {\n\
-    \          \"refId\": \"A\",\n          \"expr\": \"sum(rate(vllm:prefix_cache_hits_total[1m]))\
+    \         \"refId\": \"A\",\n          \"expr\": \"sum(rate(vllm:prefix_cache_hits_total[1m]))\
     \ / clamp_min(sum(rate(vllm:prefix_cache_queries_total[1m])), 1e-9) * 100\",\n\
     \          \"legendFormat\": \"hit rate %\"\n        }\n      ],\n      \"fieldConfig\"\
     : {\n        \"defaults\": {\n          \"unit\": \"percent\",\n          \"custom\"\

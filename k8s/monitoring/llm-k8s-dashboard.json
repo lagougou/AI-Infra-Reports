@@ -197,7 +197,7 @@
       "id": 5,
       "type": "timeseries",
       "title": "KV cache usage",
-      "description": "KV cache 使用率；>90% 时 vLLM 可能开始抢占重算",
+      "description": "vllm:kv_cache_usage_perc * 100，按 Pod 显示（历史 Pod 的 series 也可能留在时间范围内）",
       "gridPos": {
         "h": 8,
         "w": 12,
@@ -212,7 +212,7 @@
         {
           "refId": "A",
           "expr": "vllm:kv_cache_usage_perc * 100",
-          "legendFormat": "KV usage %"
+          "legendFormat": "{{pod}}"
         }
       ],
       "fieldConfig": {

@@ -261,3 +261,18 @@ Service c=50、400 请求 ×2（node1/node3 都是 580.196.07；两个副本）�
 - KV cache 面板在 **load 结束后的 14:48 显示 0**，属于 gauge 瞬时值正常回落；
   窗口最大使用率需用 `max_over_time(vllm:kv_cache_usage_perc[30m])` 再确认。
   CPU/内存截图时间轴为 25 分钟，17s 的短负载在较长面板上也会被采样/平滑得很不明显。
+
+### 8.1 KV cache 峰值确认（`max_over_time[30m]`）
+
+30m 窗口的 `max_over_time(vllm:kv_cache_usage_perc[30m])` 返回 4 条 series：
+
+- 旧 ReplicaSet `77c6cd9cb4` 的两个 Pod：`0`
+- 当前 ReplicaSet `77f5f75bb9` 的两个 Pod：
+  - `...gmbp2`（node3, 10.42.1.65）：**0.0986 = 9.86%**
+  - `...mgvvz`（node1, 10.42.0.105）：**0.1319 = 13.19%**
+
+所以 screenshot 里的 0 是历史 Pod 的 series / idle 后瞬时值；真正的当前 Pod 在 c=100 大负载
+期间 KV 峰值是 **9.9% / 13.2%**。相比 c=50 的 2.6–3.1% 明显上升了约 4 倍，但仍然远低于 100%，
+**KV cache 仍不是瓶颈**。之前的“0”不表示指标缺失。
+
+已把 KV 面板的 legend 改成 `{{pod}}`，避免历史 Pod 和当前 Pod 的同名线混淆。
