@@ -186,6 +186,17 @@ def test_rag_generate_without_documents_returns_400(upstream_url):
         assert response.status_code == 400
 
 
+def test_rag_reingest_same_doc_id_is_idempotent(upstream_url):
+    with client_for(upstream_url) as client:
+        payload = {"doc_id": "dup", "text": "KV cache avoids recomputation."}
+        headers = {"X-API-Key": "testkey"}
+        assert client.post("/rag-ingest", json=payload, headers=headers).status_code == 200
+        assert client.post("/rag-ingest", json=payload, headers=headers).status_code == 200
+        stats = client.get("/rag/stats", headers=headers).json()
+        assert stats["documents"] == 1
+        assert stats["chunks"] == 1
+
+
 def test_rag_stream_starts_with_citations(upstream_url):
     with client_for(upstream_url) as client:
         client.post(

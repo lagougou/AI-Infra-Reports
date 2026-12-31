@@ -89,6 +89,9 @@ class RagStore:
         chunks = chunk_text(text)
         if not chunks:
             return []
+        # Re-ingesting a doc_id replaces its old chunks. Without this, the
+        # documents set shows 1 while chunks keeps growing and chunk IDs clash.
+        self._rows = [(h, v) for h, v in self._rows if h.doc_id != doc_id]
         self._documents.add(doc_id)
         ids: list[str] = []
         for i, chunk in enumerate(chunks):
