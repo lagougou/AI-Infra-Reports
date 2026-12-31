@@ -1,0 +1,4 @@
+# Tuning overlay for values-tp2-deepseek-r1-14b.yaml: lower the per-step token budget.
+# Both directions matter: mbt=2048 regressed TTFT p95 vs the 1024 baseline.
+engine:
+  maxNumBatchedTokens: 512
