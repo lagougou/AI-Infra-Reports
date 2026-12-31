@@ -312,3 +312,29 @@ warmup 只有 vLLM span、没有 client span，会被跳过；预期配对数约
   分布的分位数相减；表中把各个 p95 相加会失真。
 - `server schedule queue` 是下一步若要继续优化 p95 时应优先看的地方；当前
   client TTFT p95 370.9ms、p99 533.9ms，p95 <500ms 目标已满足。
+
+## 10. E15-8：`--collect-detailed-traces=model` 在 V1 下没有额外 span
+
+实测：加上 `--collect-detailed-traces model` 后重跑 5 个 `--max-tokens 16` 的 c=1 请求
+（`/tmp/detailed_smoke.csv`，5/5 成功，TTFT p95 45.0ms），用 `jaeger_span_shapes.py`
+查最近 5 条 trace，**每条仍然只有 2 个 span**：
+
+- `llm-bench / bench.chat.completions`
+- `vllm-single / llm_request`
+
+不是配置没生效，而是 vLLM **0.26.0 的 V1 engine 没有使用这些详细 tracing 配置**：
+
+- [vLLM 0.26 observability.py](https://github.com/vllm-project/vllm/blob/v0.26.0/vllm/config/observability.py)
+  定义了 `collect_detailed_traces` / `collect_model_forward_time` /
+  `collect_model_execute_time`；
+- 但在整个 v0.26.0 源码里搜索，这些字段只在 `config/observability.py` 和
+  `engine/arg_utils.py` 出现，V1 worker/engine 没有消费它们；
+- V1 的 [output_processor.py](https://github.com/vllm-project/vllm/blob/v0.26.0/vllm/v1/engine/output_processor.py)
+  只发一个 `llm_request` span，延迟拆解信息都在这个 span 的 attributes 上
+  （`time_in_queue` / `prefill` / `decode` / `e2e`）。
+- 部分社区资料也明确写了：V1 没有 child spans，`collect-detailed-traces` 是 V0 的遗留选项。
+
+所以 E15-8 在当前 vLLM 0.26.0 V1 下**没有可测的额外 span/开销**，结论是 N/A；
+要更细的模型级 span，只能换支持它的引擎/版本或额外 instrumentation。
+现在应把 `--collect-detailed-traces model` 两个 args 移除，恢复已验证的最佳配置：
+`--max-num-batched-tokens 1024` + OTLP tracing。
