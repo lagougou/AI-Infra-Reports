@@ -56,7 +56,7 @@ spec:
               path: /health
               port: 8080
             periodSeconds: 10
-            timeoutSeconds: 3
+            timeoutSeconds: 6
             failureThreshold: 3
           livenessProbe:
             # local TCP check: upstream being temporarily unavailable should not

@@ -12,6 +12,7 @@ Environment:
   MODEL_NAME             qwen2.5-3b
   GATEWAY_API_KEYS       key1:rpm1,key2:rpm2  (rpm optional)
   GATEWAY_RATE_LIMIT_RPM default RPM for a key without an explicit limit
+  GATEWAY_HEALTH_TIMEOUT_S  upstream /health timeout (default 5s)
 """
 
 from __future__ import annotations
@@ -194,6 +195,7 @@ def create_app(
         limit_rpm,
     )
     timeout_s = upstream_timeout_s or float(os.getenv("UPSTREAM_TIMEOUT_S", "300"))
+    health_timeout_s = float(os.getenv("GATEWAY_HEALTH_TIMEOUT_S", "5"))
 
     async def _loop_lag_monitor() -> None:
         while True:
@@ -267,12 +269,12 @@ def create_app(
         try:
             async with request.app.state.http.get(
                 f"{request.app.state.upstream_url}/health",
-                timeout=aiohttp.ClientTimeout(total=2),
+                timeout=aiohttp.ClientTimeout(total=health_timeout_s),
             ) as upstream_resp:
                 if upstream_resp.status == 200:
                     return JSONResponse({"status": "ok", "upstream": "ok"})
         except Exception as exc:  # noqa: BLE001
-            logger.warning("health upstream failed: %s", exc)
+            logger.warning("health upstream failed: %s: %s", type(exc).__name__, exc)
         return JSONResponse(
             {"status": "degraded", "upstream": "unreachable"}, status_code=503
         )

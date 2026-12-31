@@ -4,6 +4,8 @@
 
 - `POST /generate`：`prompt` → SSE 流式输出（也支持 `"stream": false`）
 - `GET /health`：gateway + 上游 vLLM `/health`
+  - `/health` 调上游 `/health` 的 timeout 由 `GATEWAY_HEALTH_TIMEOUT_S` 控制，默认 **5s**；
+    K8s readinessProbe 的 `timeoutSeconds` 设为 **6s**
 - `GET /metrics`：gateway 自身 Prometheus 指标
 - `POST /rag-ingest`：把文档分块写入内存向量库
 - `POST /rag-generate`：检索 top-k 上下文 → 注入 prompt → 生成并返回 citations（支持 `stream`）
