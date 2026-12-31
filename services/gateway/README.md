@@ -7,6 +7,8 @@
 - `GET /metrics`：gateway 自身 Prometheus 指标
 - `POST /rag-generate`：已占位，RAG 阶段实现（当前 501）
 - `X-API-Key` 或 `Authorization: Bearer` 鉴权
+- `/health`、`/metrics` 故意不鉴权（给 kubelet 探针 / Prometheus ServiceMonitor 用）；
+  鉴权只覆盖 `/generate` 和 `/rag-generate`。`/health` 只返回 ok/degraded。
 - 每个 API key 的滑动窗口 RPM 限流（进程内实现, 单副本）
 - 客户端断开时取消上游生成（SSE 连接关闭）
 
