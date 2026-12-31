@@ -45,3 +45,22 @@
 4. 相关日志：
    `kubectl -n llm describe hpa keda-hpa-vllm-single`；
    `kubectl -n llm get events --sort-by=.lastTimestamp`。
+
+## 第二轮（6000 请求；threshold 4 / polling 5s）
+
+`/tmp/keda_c50_6000.csv`：6000/6000 成功，TTFT p95 **513.9ms**、p99 745.6ms，
+out tok/s **2511.2**，req/s 32.18 → 时长 ≈ 6000/32.18 = **186.5s**。
+
+- 吞吐仍和 1 副本（2475–2505 tok/s）一致：**新 Pod 没有在有效时间内加入服务**
+- HPA 事件：`SuccessfulRescale` 1→2 发生在新 Pod 创建前约 1s 内，时间点约 3m27s 前；
+  新 Pod `76qt2` 在 3m26s 前 Created/Started；2m37s 前仍在报 startupProbe
+  `connection refused`（模型还没开始监听 8000）
+- 结果：**threshold 4 / polling 5s 确实让 HPA 在负载开始就触发扩容，但新 Pod
+  的冷启动 > 本轮负载的一部分时间**，负载结束前没有分担吞吐。  
+  1 副本结果 TTFT p95 513.9ms 也不满足 <500ms 的 SLO。
+- 结论：**HPA 触发链路已验证正常；瓶颈从“阈值太高”变成“新 Pod 冷启动太长”。**
+  当前 2 台 Vast VM 即使只跑 1 个 vLLM 也仍然付费，缩到 1 副本省不了钱，
+  因此这个 lab 的最终配置应保持 **2 个暖副本**（关闭 KEDA 或 `minReplicaCount: 2`）。
+
+若未来有可释放的 GPU 节点池，KEDA 可用于慢趋势扩容；但要配合 warm pool /
+预加载优化，不能把它当作短突发流量的低延迟保证。
