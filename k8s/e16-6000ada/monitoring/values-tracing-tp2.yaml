@@ -1,0 +1,5 @@
+# Overlay for values-tp2.yaml: enable OTLP tracing to the E16 Jaeger.
+tracing:
+  enabled: true
+  endpoint: grpc://jaeger.monitoring.svc.cluster.local:4317
+  serviceName: e16-vllm-tp2

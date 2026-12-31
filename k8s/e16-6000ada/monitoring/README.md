@@ -83,8 +83,47 @@ Expected targets: 2 vLLM targets during Test A; 1 vLLM target during Test B
 
 ## 5. Optional: Jaeger
 
-The E16 values keep `tracing.enabled: false` so the benchmark measures pure
-inference. If tracing is wanted later, use `k8s/monitoring/jaeger.yaml` and set
-`tracing.enabled: true` for the release (the old chart values point at
-`jaeger.monitoring.svc.cluster.local:4317`). The old cluster has its own Jaeger;
-do not cross-wire them.
+The E16 vLLM values keep `tracing.enabled: false` so the default benchmark measures
+pure inference. To enable tracing, first deploy the E16 Jaeger (same all-in-one
+image as the old lab, UI NodePort **30086**, OTLP gRPC 4317, in-memory storage):
+
+```bash
+sudo k3s kubectl apply -f k8s/e16-6000ada/monitoring/jaeger.yaml
+sudo k3s kubectl -n monitoring rollout status deployment/jaeger --timeout=5m
+```
+
+Then add the matching overlay when deploying vLLM:
+
+```bash
+# Test A: 2 replicas × TP1
+helm upgrade --install vllm k8s/charts/vllm-single -n llm \
+  -f k8s/e16-6000ada/values-replicas.yaml \
+  -f k8s/e16-6000ada/monitoring/values-tracing-replicas.yaml
+
+# Test B: 1 replica × TP2
+helm upgrade --install vllm k8s/charts/vllm-single -n llm \
+  -f k8s/e16-6000ada/values-tp2.yaml \
+  -f k8s/e16-6000ada/monitoring/values-tracing-tp2.yaml
+```
+
+The overlays set `OTEL_SERVICE_NAME` to `e16-vllm-replicas` / `e16-vllm-tp2` and
+send traces to `grpc://jaeger.monitoring.svc.cluster.local:4317`.
+
+Open Jaeger UI via Tailscale: `http://<e16-node-tailscale-ip>:30086`.
+After some requests, `/api/services` should list `e16-vllm-replicas` or
+`e16-vllm-tp2` (plus `jaeger-all-in-one` — that is Jaeger's own self-monitoring
+trace; do not mistake it for a vLLM trace).
+
+To also emit a client span, the existing bench supports:
+
+```bash
+sudo k3s kubectl -n llm exec -it loadgen -- python3 /scripts/bench.py \
+  --url http://llm-api.llm.svc.cluster.local:8000/v1/chat/completions \
+  --model qwen2.5-3b --concurrency 50 --requests-per-level 400 \
+  --max-tokens 128 --prompt-chars 800 --unique-prompt \
+  --trace-endpoint http://jaeger.monitoring.svc.cluster.local:4317 \
+  --trace-service llm-bench --out /tmp/e16-tracing-c50.csv
+```
+
+The traces are in-memory only. The old 4090 cluster owns the old Jaeger
+(100.95.127.9:30086); this new one is independent.
