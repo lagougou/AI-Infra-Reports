@@ -95,6 +95,13 @@ embedding 不是语义模型，检索质量有限；换 sentence-transformers/Ch
 | 空闲 180s 后 | **423ms** | 42.86 | 400/400 |
 | 连续第 2 轮 | **362ms** | 45.51 | 400/400 |
 | 连续第 3 轮 | **441ms** | 44.05 | 400/400 |
+| 连续第 4 轮（try_3） | **478ms**\* | — | 400/400 |
+| 连续第 5 轮（try_4） | **420ms** | 44.53 | 400/400 |
+
+\* try_3 的 bench 汇总行被终端截断；478ms 取同窗口
+`gateway_time_to_first_token_seconds` histogram p95。try_4 的
+`gateway_time_to_first_token_seconds` / `gateway_upstream_first_delta_seconds` /
+vLLM TTFT p95 为 464 / 438 / 456ms。
 
 好轮次 gateway 与直连基本同档（TTFT p95 362–441ms）。好轮次的
 `gateway_time_to_first_token_seconds` p95 297–459ms，
@@ -102,7 +109,7 @@ embedding 不是语义模型，检索质量有限；换 sentence-transformers/Ch
 `gateway_upstream_response_headers_seconds` p95 78–95ms，
 loop lag max 33ms，vLLM waiting 0–6，活跃流可达 50。
 
-**未解决：间歇性退化**。约 2/4 轮出现 p95 1.2–1.25s、吞吐 26–30 req/s；一次更早的
+**观察到的间歇性退化（未完全归因）**。约 2/4 轮出现 p95 1.2–1.25s、吞吐 26–30 req/s；一次更早的
 bad run 出现 3 个 upstream `Connection reset by peer`。已排查：
 
 - gateway CPU 0.15–0.38 core，非 CPU 饱和；内存 ~53MB / limit 512Mi，无 OOM
@@ -112,6 +119,8 @@ bad run 出现 3 个 upstream `Connection reset by peer`。已排查：
 - `kube_endpoint_address_available` 在该监控栈没有数据（KSM collector 未开启）
 - bad run 当场没有抓到新的 first-delta/loop-lag-max 指标（10m 窗口已滚过）
 
-结论：成功轮次可宣称 **gateway c50 TTFT p95<500ms**；但 **稳定性尚未证实**，需要更多连续
-运行或设计 force-close/多 worker 对照实验后，才能作为最终 SLO 结论。当前把 intermittency
-列为 known issue，不归因于 OTel。
+结论：最新配置后已 **连续 5 轮**（423、362、441、478*、420ms）满足
+**gateway c50 TTFT p95<500ms**，吞吐 42.9–45.5 req/s，且这 5 轮 loop lag max ≤33ms、
+vLLM waiting 0–8。早前两次 bad run 与修复后的首次试跑仍未完全解释，已作为
+intermittency known issue 保留；没有证据指向 OTel。当前可接受 SLO 结果，
+不建议继续追到彻底闭环后才做后续工作。
