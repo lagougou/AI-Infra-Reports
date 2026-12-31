@@ -259,3 +259,25 @@ curl -s http://jaeger.monitoring.svc.cluster.local:16686/api/traces/<trace_id>
 - 服务端 TTFT 38.93ms = queue 0.057ms + prefill 29.52ms + 约 9.35ms 未单列开销。
 - 这是 concurrency=1、max_tokens=16 的单请求，只能验证 trace 结构；
   50 并发下的尾部/队列结论仍看 §4 的 400 请求聚合。
+
+## 8. 客户端 OTel 开启时的 c=50
+
+`--trace-endpoint ... --trace-service llm-bench`，c=50 / 400 请求 / max_tokens=128：
+
+| TTFT p50 | TTFT p95 | TTFT p99 | TPOT p95 | ITL p99 | e2e p95 | req/s | out tok/s |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 194.7ms | 370.9ms | 533.9ms | 12.7ms | 46.6ms | 1227.9ms | 44.26 | 3456.6 |
+
+与 tracing-on（无 client span）的 393.1ms p95 / 3477.3 tok/s、tracing-off 的 428.2ms / 3364.9 tok/s
+处于同一波动范围，未观察到 client span instrumentation 带来明显开销。
+
+`scripts/jaeger_pair_stats.py` 用来按 trace ID 配对客户端与 vLLM span，计算
+`client span - server span`、`client TTFT - server TTFT`、start/end 网络间隔等分布：
+
+```bash
+sudo k3s kubectl -n llm cp scripts/jaeger_pair_stats.py loadgen:/tmp/jaeger_pair_stats.py
+sudo k3s kubectl -n llm exec -it loadgen -- python3 /tmp/jaeger_pair_stats.py \
+  --lookback 1h --max-tokens 128
+```
+
+warmup 只有 vLLM span、没有 client span，会被跳过；预期配对数约 400。
