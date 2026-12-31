@@ -1,0 +1,37 @@
+# kube-prometheus-stack for the temporary E16 2x6000Ada cluster.
+# Adapts k8s/monitoring/kps-values.yaml; exposes UIs via NodePort on the
+# node's Tailscale IP (no kubectl port-forward).
+grafana:
+  adminUser: admin
+  adminPassword: admin123
+  defaultDashboardsTimezone: Asia/Shanghai
+  service:
+    type: NodePort
+    nodePort: 30030
+
+defaultRules:
+  create: false
+
+# K3s does not expose these control-plane endpoints in the usual way.
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+coreDns:
+  enabled: false
+
+prometheus:
+  service:
+    type: NodePort
+    nodePort: 30090
+  prometheusSpec:
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    serviceMonitorSelector: {}
+    serviceMonitorNamespaceSelector: {}
+    retention: 2d

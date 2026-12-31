@@ -1,0 +1,27 @@
+# One ServiceMonitor for both E16 modes:
+#   Test A app=vllm-single (2 replicas, 1 GPU each)
+#   Test B app=vllm-tp2    (1 replica, 2 GPU TP=2)
+# The chart's own ServiceMonitor is disabled in the E16 values.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: e16-vllm
+  namespace: llm
+  labels:
+    release: kube-prometheus-stack
+spec:
+  selector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values:
+          - vllm-single
+          - vllm-tp2
+  namespaceSelector:
+    matchNames:
+      - llm
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 5s
+      scrapeTimeout: 4s
