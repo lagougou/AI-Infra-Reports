@@ -1,0 +1,6 @@
+apiVersion: v2
+name: vllm-single
+description: vLLM OpenAI-compatible inference on Kubernetes with probes, PDB, ServiceMonitor and PrometheusRule
+type: application
+version: 0.1.0
+appVersion: "0.26.0"

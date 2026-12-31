@@ -1,0 +1,79 @@
+{{- if .Values.monitoring.prometheusRule.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ .Values.monitoring.prometheusRule.name }}
+  namespace: {{ .Values.monitoring.namespace | default .Release.Namespace }}
+  labels:
+    {{- include "vllm.labels" . | nindent 4 }}
+    {{- with .Values.monitoring.prometheusRule.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: llm-gpu-lab
+      interval: 30s
+      rules:
+        - alert: VLLMTargetDown
+          expr: min(up{instance=~".*:8000"}) == 0
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "A vLLM target is down"
+            description: "One or more vLLM /metrics endpoints are down for 1 minute."
+
+        - alert: DCGMTargetDown
+          expr: min(up{instance=~".*:9400"}) == 0
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "A DCGM exporter target is down"
+            description: "One or more DCGM exporter /metrics endpoints are down for 1 minute."
+
+        - alert: VLLMRequestsWaitingHigh
+          expr: sum(vllm:num_requests_waiting) > 16
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "vLLM waiting queue is high"
+            description: "Total waiting requests > 16 for 1 minute."
+
+        - alert: VLLMKVCacheHigh
+          expr: max(vllm:kv_cache_usage_perc) > 0.90
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "vLLM KV cache > 90%"
+            description: "KV cache usage is above 90% for 2 minutes."
+
+        - alert: VLLMPreemptions
+          expr: increase(vllm:num_preemptions_total[5m]) > 10
+          for: 1m
+          labels:
+            severity: warning
+          annotations:
+            summary: "vLLM preemptions are happening"
+            description: "More than 10 preemptions in 5 minutes."
+
+        - alert: GPUTempHigh
+          expr: max(DCGM_FI_DEV_GPU_TEMP_CELSIUS) > 85
+          for: 2m
+          labels:
+            severity: warning
+          annotations:
+            summary: "GPU temperature > 85C"
+            description: "A GPU has been above 85C for 2 minutes."
+
+        - alert: TTFTp95High
+          expr: histogram_quantile(0.95, sum by (le) (rate(vllm:time_to_first_token_seconds_bucket[5m]))) > 0.5
+          for: 5m
+          labels:
+            severity: warning
+          annotations:
+            summary: "vLLM TTFT P95 > 500ms"
+            description: "TTFT P95 has been above 500ms for 5 minutes."
+{{- end }}

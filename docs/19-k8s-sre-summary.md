@@ -99,8 +99,8 @@ c=100 过载，不再满足 SLO。
 
 ## 4. 还没做（按优先级）
 
-- **P1 可靠性**：startup/readiness/liveness probes、PDB、优雅终止、
-  探针误杀验证；然后 Helm chart、HPA/KEDA 按 queue 扩缩容。
+- **P1 可靠性**：startup/readiness/liveness probes、PDB、优雅终止已加；
+  Helm chart 在 `k8s/charts/vllm-single/`；还需 HPA/KEDA 按 queue 扩缩容。
 - **P2 Project 103 业务面**：FastAPI `/generate` `/rag-generate` `/health` `/metrics`、
   API key、rate limit、request cancellation、k6/Locust、CI、RAG、成本模型、
   Top-15 troubleshooting。

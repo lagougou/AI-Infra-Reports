@@ -1,0 +1,11 @@
+vLLM release {{ .Release.Name }} installed in namespace {{ .Release.Namespace }}.
+
+Check readiness:
+  kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ include "vllm.fullname" . }}
+  kubectl -n {{ .Release.Namespace }} get pods,pdb
+
+Service:
+  {{ .Values.service.name }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}
+
+The chart has no default timeout for model loading; the startupProbe allows up to
+{{ mul .Values.probes.startup.failureThreshold .Values.probes.startup.periodSeconds }} seconds.

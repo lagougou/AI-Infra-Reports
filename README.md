@@ -66,6 +66,7 @@
 高并发下的统计方法见 [18-k8s-vllm-tracing.md](docs/18-k8s-vllm-tracing.md)。
 **K8s SRE 实验总结**：最终配置、SLO 结论和踩坑总汇见
 [19-k8s-sre-summary.md](docs/19-k8s-sre-summary.md)。
+**Helm chart**：K8s 部署已封装为 `k8s/charts/vllm-single/`（探针、PDB、ServiceMonitor、PrometheusRule）。
 
 ## 仓库结构
 
