@@ -73,6 +73,8 @@
 [21-api-gateway.md](docs/21-api-gateway.md)。
 **成本模型**：真实 Vast.ai 时价 × 实测 50 并发吞吐的 $/1M tokens 和三种硬件对比见
 [22-cost-model.md](docs/22-cost-model.md)。
+**Troubleshooting**：真实踩过的 Top-15 故障排查手册见
+[23-troubleshooting.md](docs/23-troubleshooting.md)。
 
 ## 仓库结构
 
