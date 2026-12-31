@@ -17,6 +17,9 @@ spec:
       labels:
         app: vllm-single
     spec:
+      # Allow a short drain window before SIGTERM; vLLM still stops in-flight
+      # generations if it is terminating (see reliability experiment notes).
+      terminationGracePeriodSeconds: 120
       # 防止叫 vllm 的 Service 向 Pod 注入 VLLM_PORT=tcp://...（与 vLLM 自己的 env 冲突）
       enableServiceLinks: false
       containers:
@@ -45,6 +48,36 @@ spec:
             value: "vllm-single"
         ports:
         - containerPort: 8000
+        startupProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          initialDelaySeconds: 5
+          periodSeconds: 10
+          timeoutSeconds: 3
+          # model load + CUDA graph warmup can exceed 10 min on a slow node
+          failureThreshold: 90
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          periodSeconds: 10
+          timeoutSeconds: 5
+          failureThreshold: 3
+          successThreshold: 1
+        livenessProbe:
+          httpGet:
+            path: /health
+            port: 8000
+          periodSeconds: 20
+          timeoutSeconds: 5
+          failureThreshold: 6
+        lifecycle:
+          preStop:
+            exec:
+              # Give EndpointSlice/kube-proxy time to stop sending new requests
+              # before the container receives SIGTERM.
+              command: ["sh", "-c", "sleep 10"]
         resources:
           requests:
             cpu: "4"

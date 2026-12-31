@@ -1,0 +1,12 @@
+# Keep at least one serving replica during voluntary disruptions (drain/upgrade).
+# If a rollout still needs to evict the remaining Pod it will block by design.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: vllm-single
+  namespace: llm
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: vllm-single
