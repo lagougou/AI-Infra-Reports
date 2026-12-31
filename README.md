@@ -69,6 +69,8 @@
 **KEDA 队列扩缩容试验**：第一轮扩缩容时间线和冷启动问题见
 [20-keda-autoscaling.md](docs/20-keda-autoscaling.md)。
 **Helm chart**：K8s 部署已封装为 `k8s/charts/vllm-single/`（探针、PDB、ServiceMonitor、PrometheusRule）。
+**FastAPI Gateway**：鉴权/限流/SSE/取消验证和最小 RAG 见
+[21-api-gateway.md](docs/21-api-gateway.md)。
 
 ## 仓库结构
 

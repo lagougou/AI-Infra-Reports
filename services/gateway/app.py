@@ -32,6 +32,8 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
 from pydantic import BaseModel, Field, field_validator
 
+from rag import RagStore
+
 logger = logging.getLogger("llm-gateway")
 if not logger.handlers:
     logging.basicConfig(
@@ -117,6 +119,28 @@ class GenerateRequest(BaseModel):
         return value
 
 
+
+class RagIngestRequest(BaseModel):
+    doc_id: str = Field(min_length=1, max_length=200)
+    title: str = Field(default="", max_length=300)
+    text: str = Field(min_length=1, max_length=200000)
+
+
+class RagGenerateRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=20000)
+    top_k: int = Field(default=3, ge=1, le=10)
+    max_tokens: int = Field(default=256, ge=1, le=4096)
+    temperature: float = Field(default=0.0, ge=0.0, le=2.0)
+    top_p: float = Field(default=1.0, gt=0.0, le=1.0)
+    stream: bool = True
+
+    @field_validator("question")
+    @classmethod
+    def question_must_not_be_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("question must not be blank")
+        return value
+
 def _sse(payload: dict) -> str:
     return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
@@ -168,6 +192,7 @@ def create_app(
         app.state.model_name = model
         app.state.api_keys = keys
         app.state.limiter = RateLimiter()
+        app.state.rag = RagStore()
         app.state.http = aiohttp.ClientSession(
             timeout=aiohttp.ClientTimeout(total=timeout_s)
         )
@@ -234,54 +259,42 @@ def create_app(
     async def metrics():
         return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
-    @app.post("/generate")
-    async def generate(request: Request, body: GenerateRequest):
-        await authorize(request)
-        endpoint = "/generate"
-        payload = _payload(body, request.app.state.model_name)
+    async def complete_chat(request: Request, payload: dict, endpoint: str) -> dict:
         started = time.perf_counter()
-
-        if not body.stream:
-            try:
-                async with request.app.state.http.post(
-                    f"{request.app.state.upstream_url}/v1/chat/completions",
-                    json=payload,
-                ) as upstream_resp:
-                    raw = await upstream_resp.text()
-                    if upstream_resp.status != 200:
-                        REQUESTS.labels(endpoint=endpoint, status="error").inc()
-                        REQUEST_SECONDS.labels(endpoint=endpoint, stream="false").observe(
-                            time.perf_counter() - started
-                        )
-                        raise HTTPException(
-                            status_code=502,
-                            detail=_upstream_error_body(raw),
-                        )
-                    data = json.loads(raw)
-            except aiohttp.ClientError as exc:
-                REQUEST_SECONDS.labels(endpoint=endpoint, stream="false").observe(
-                    time.perf_counter() - started
-                )
-                REQUESTS.labels(endpoint=endpoint, status="error").inc()
-                raise HTTPException(status_code=502, detail=f"upstream error: {exc}") from exc
-
-            choice = (data.get("choices") or [{}])[0]
-            usage = data.get("usage") or {}
-            elapsed = time.perf_counter() - started
-            REQUESTS.labels(endpoint=endpoint, status="ok").inc()
-            REQUEST_SECONDS.labels(endpoint=endpoint, stream="false").observe(elapsed)
-            COMPLETION_TOKENS.labels(endpoint=endpoint).inc(
-                int(usage.get("completion_tokens") or 0)
+        try:
+            async with request.app.state.http.post(
+                f"{request.app.state.upstream_url}/v1/chat/completions",
+                json=payload,
+            ) as upstream_resp:
+                raw = await upstream_resp.text()
+                status = upstream_resp.status
+        except aiohttp.ClientError as exc:
+            REQUEST_SECONDS.labels(endpoint=endpoint, stream="false").observe(
+                time.perf_counter() - started
             )
-            return JSONResponse(
-                {
-                    "text": (choice.get("message") or {}).get("content", ""),
-                    "finish_reason": choice.get("finish_reason"),
-                    "usage": usage,
-                    "model": data.get("model", request.app.state.model_name),
-                },
-                headers=request.state.rate_limit_headers,
+            REQUESTS.labels(endpoint=endpoint, status="error").inc()
+            raise HTTPException(status_code=502, detail=f"upstream error: {exc}") from exc
+
+        if status != 200:
+            REQUESTS.labels(endpoint=endpoint, status="error").inc()
+            REQUEST_SECONDS.labels(endpoint=endpoint, stream="false").observe(
+                time.perf_counter() - started
             )
+            raise HTTPException(status_code=502, detail=_upstream_error_body(raw))
+
+        data = json.loads(raw)
+        elapsed = time.perf_counter() - started
+        REQUESTS.labels(endpoint=endpoint, status="ok").inc()
+        REQUEST_SECONDS.labels(endpoint=endpoint, stream="false").observe(elapsed)
+        usage = data.get("usage") or {}
+        COMPLETION_TOKENS.labels(endpoint=endpoint).inc(
+            int(usage.get("completion_tokens") or 0)
+        )
+        return data
+
+    def stream_chat(request: Request, payload: dict, endpoint: str,
+                    prelude: list[dict] | None = None) -> StreamingResponse:
+        started = time.perf_counter()
 
         async def event_stream():
             first_token_at: float | None = None
@@ -290,6 +303,9 @@ def create_app(
             stream_status = "ok"
             ACTIVE_STREAMS.labels(endpoint=endpoint).inc()
             try:
+                if prelude:
+                    for event in prelude:
+                        yield _sse(event)
                 async with request.app.state.http.post(
                     f"{request.app.state.upstream_url}/v1/chat/completions",
                     json=payload,
@@ -335,8 +351,8 @@ def create_app(
                 yield "data: [DONE]\n\n"
             except asyncio.CancelledError:
                 stream_status = "cancelled"
-                # Do not swallow cancellation: this also closes the upstream
-                # response context, which aborts vLLM's generation.
+                # Do not swallow cancellation: exiting this context closes the
+                # upstream response, which cancels vLLM's generation.
                 raise
             except aiohttp.ClientError as exc:
                 stream_status = "error"
@@ -358,12 +374,84 @@ def create_app(
             },
         )
 
-    @app.post("/rag-generate")
-    async def rag_generate(request: Request):
+    @app.post("/generate")
+    async def generate(request: Request, body: GenerateRequest):
         await authorize(request)
-        raise HTTPException(
-            status_code=501,
-            detail="RAG retrieval is not implemented yet; use /generate first.",
+        endpoint = "/generate"
+        payload = _payload(body, request.app.state.model_name)
+        if not body.stream:
+            data = await complete_chat(request, payload, endpoint)
+            choice = (data.get("choices") or [{}])[0]
+            return JSONResponse(
+                {
+                    "text": (choice.get("message") or {}).get("content", ""),
+                    "finish_reason": choice.get("finish_reason"),
+                    "usage": data.get("usage") or {},
+                    "model": data.get("model", request.app.state.model_name),
+                },
+                headers=request.state.rate_limit_headers,
+            )
+        return stream_chat(request, payload, endpoint)
+
+    @app.post("/rag-ingest")
+    async def rag_ingest(request: Request, body: RagIngestRequest):
+        await authorize(request)
+        ids = request.app.state.rag.add_document(body.doc_id, body.title, body.text)
+        return JSONResponse(
+            {"doc_id": body.doc_id, "chunks": len(ids), "chunk_ids": ids,
+             "stats": request.app.state.rag.stats()},
+            headers=request.state.rate_limit_headers,
+        )
+
+    @app.get("/rag/stats")
+    async def rag_stats(request: Request):
+        await authorize(request)
+        return JSONResponse(request.app.state.rag.stats(),
+                            headers=request.state.rate_limit_headers)
+
+    @app.post("/rag-generate")
+    async def rag_generate(request: Request, body: RagGenerateRequest):
+        await authorize(request)
+        endpoint = "/rag-generate"
+        hits = request.app.state.rag.search(body.question, body.top_k)
+        if not hits:
+            raise HTTPException(status_code=400, detail="no documents retrieved")
+        citations = [h.citation() for h in hits]
+        context = "\n\n".join(
+            f"[{i + 1}] {hit.chunk_id}: {hit.text}" for i, hit in enumerate(hits)
+        )
+        messages = [
+            {"role": "system", "content": (
+                "Answer the question using only the provided context. "
+                "Cite sources with [n]. If the context is insufficient, say so."
+            )},
+            {"role": "user", "content":
+                f"Context:\n{context}\n\nQuestion: {body.question}"},
+        ]
+        payload = {
+            "model": request.app.state.model_name,
+            "messages": messages,
+            "max_tokens": body.max_tokens,
+            "temperature": body.temperature,
+            "top_p": body.top_p,
+            "stream": body.stream,
+        }
+        if body.stream:
+            payload["stream_options"] = {"include_usage": True}
+            return stream_chat(request, payload, endpoint,
+                               prelude=[{"type": "citations",
+                                         "citations": citations}])
+        data = await complete_chat(request, payload, endpoint)
+        choice = (data.get("choices") or [{}])[0]
+        return JSONResponse(
+            {
+                "answer": (choice.get("message") or {}).get("content", ""),
+                "citations": citations,
+                "usage": data.get("usage") or {},
+                "finish_reason": choice.get("finish_reason"),
+                "model": data.get("model", request.app.state.model_name),
+            },
+            headers=request.state.rate_limit_headers,
         )
 
     return app

@@ -5,7 +5,9 @@
 - `POST /generate`：`prompt` → SSE 流式输出（也支持 `"stream": false`）
 - `GET /health`：gateway + 上游 vLLM `/health`
 - `GET /metrics`：gateway 自身 Prometheus 指标
-- `POST /rag-generate`：已占位，RAG 阶段实现（当前 501）
+- `POST /rag-ingest`：把文档分块写入内存向量库
+- `POST /rag-generate`：检索 top-k 上下文 → 注入 prompt → 生成并返回 citations（支持 `stream`）
+- `GET /rag/stats`：文档块数量
 - `X-API-Key` 或 `Authorization: Bearer` 鉴权
 - `/health`、`/metrics` 故意不鉴权（给 kubelet 探针 / Prometheus ServiceMonitor 用）；
   鉴权只覆盖 `/generate` 和 `/rag-generate`。`/health` 只返回 ok/degraded。
@@ -50,7 +52,34 @@ python3 -m venv .venv
 .venv/bin/pytest -q
 ```
 
-测试用假上游覆盖了鉴权、非流式、SSE、限流、/health 和 /rag-generate 占位。
+测试用假上游覆盖了鉴权、非流式、SSE、限流、/health、RAG ingest/generate。
+
+## 最小 RAG（MVP）
+
+`rag.py` 是零外部依赖的最小实现：
+
+- 分块：按段落，单块 ≤600 字符，长段落 80 字符 overlap
+- embedding：英文词 + 中文字符 bigram 的 signed hashing（512 维），不是语义模型
+- vector store：进程内 list + cosine；数据在 gateway 重启后丢失
+- `/rag-generate` 返回 `citations`（doc/chunk/score/text 摘要）
+
+这满足接口与流程（ingest → chunk → vector → retrieve → injection → generation），
+但质量上限受 hashed BoW 限制；要换 sentence-transformers / Chroma 只替换 `rag.py` 的
+`embed` 和 store 即可，HTTP 接口不变。
+
+示例：
+
+```bash
+curl -s http://llm-gateway.llm.svc.cluster.local:8080/rag-ingest \
+  -H 'Content-Type: application/json' -H 'X-API-Key: local-demo-key' \
+  -d '{"doc_id":"kv","title":"KV cache","text":"KV cache stores key and value tensors so decoding does not recompute prompt attention."}'
+
+curl -s http://llm-gateway.llm.svc.cluster.local:8080/rag-generate \
+  -H 'Content-Type: application/json' -H 'X-API-Key: local-demo-key' \
+  -d '{"question":"What does KV cache store?","top_k":1,"max_tokens":128,"stream":false}'
+```
+
+流式 RAG 的第一条事件是 `{"type":"citations","citations":[...]}`，后面与 `/generate` 相同。
 
 ## K8s 部署
 
@@ -71,6 +100,7 @@ sudo k3s kubectl -n llm create secret generic llm-gateway-api-keys \
 ```bash
 sudo k3s kubectl -n llm create configmap gateway-code \
   --from-file=app.py=services/gateway/app.py \
+  --from-file=rag.py=services/gateway/rag.py \
   --dry-run=client -o yaml | sudo k3s kubectl apply -f -
 ```
 
@@ -81,6 +111,13 @@ sudo k3s kubectl apply -f k8s/gateway/gateway.yaml
 sudo k3s kubectl apply -f k8s/gateway/servicemonitor-gateway.yaml
 sudo k3s kubectl -n llm rollout status deployment/llm-gateway --timeout=5m
 sudo k3s kubectl -n llm get pods,svc -l app=llm-gateway
+```
+
+如果 gateway 已经在运行，更新 `gateway-code` 后需要重启让新代码生效：
+
+```bash
+sudo k3s kubectl -n llm rollout restart deployment/llm-gateway
+sudo k3s kubectl -n llm rollout status deployment/llm-gateway --timeout=5m
 ```
 
 注意 gateway 使用 `vllm/vllm-openai:v0.26.0` 作为运行镜像是为了复用两个节点上
@@ -134,5 +171,5 @@ sudo k3s kubectl -n llm exec -it loadgen -- \
 ## 当前实现边界
 
 - rate limit 状态在单个 gateway 进程内；多副本时应换 Redis/网关级限流
-- 未实现 `/rag-generate` 的检索（下一阶段）
+- RAG 是 hashed BoW + 内存向量库（非语义、非持久化），只用于最小功能闭环
 - 未实现 `/v1/models` 透传、API key 管理界面等

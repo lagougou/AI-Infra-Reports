@@ -149,9 +149,61 @@ def test_rate_limit_returns_429(upstream_url):
         assert "Retry-After" in limited.headers
 
 
-def test_rag_generate_is_explicitly_not_implemented(upstream_url):
+def test_rag_ingest_and_generate(upstream_url):
+    with client_for(upstream_url) as client:
+        ingest = client.post(
+            "/rag-ingest",
+            json={
+                "doc_id": "kv-cache",
+                "title": "KV cache notes",
+                "text": "KV cache stores key and value tensors so decoding does not "
+                        "recompute attention over the prompt. It improves throughput.",
+            },
+            headers={"X-API-Key": "testkey"},
+        )
+        assert ingest.status_code == 200
+        assert ingest.json()["chunks"] > 0
+
+        response = client.post(
+            "/rag-generate",
+            json={"question": "what does KV cache store?", "max_tokens": 16,
+                  "stream": False},
+            headers={"X-API-Key": "testkey"},
+        )
+        assert response.status_code == 200
+        body = response.json()
+        assert body["answer"] == "Hello world"
+        assert body["citations"][0]["document"] == "kv-cache"
+        assert "KV cache" in body["citations"][0]["text"]
+
+
+def test_rag_generate_without_documents_returns_400(upstream_url):
     with client_for(upstream_url) as client:
         response = client.post(
-            "/rag-generate", json={"prompt": "hi"}, headers={"X-API-Key": "testkey"}
+            "/rag-generate", json={"question": "anything", "stream": False},
+            headers={"X-API-Key": "testkey"},
         )
-        assert response.status_code == 501
+        assert response.status_code == 400
+
+
+def test_rag_stream_starts_with_citations(upstream_url):
+    with client_for(upstream_url) as client:
+        client.post(
+            "/rag-ingest",
+            json={"doc_id": "kv-stream", "text": "KV cache avoids recomputing attention."},
+            headers={"X-API-Key": "testkey"},
+        )
+        response = client.post(
+            "/rag-generate",
+            json={"question": "KV cache?", "max_tokens": 16, "stream": True},
+            headers={"X-API-Key": "testkey"},
+        )
+        assert response.status_code == 200
+        events = [
+            json.loads(line[5:].strip())
+            for line in response.text.splitlines()
+            if line.startswith("data: ") and line.strip() != "data: [DONE]"
+        ]
+        assert events[0]["type"] == "citations"
+        assert events[0]["citations"][0]["document"] == "kv-stream"
+        assert any(e["type"] == "delta" for e in events[1:])

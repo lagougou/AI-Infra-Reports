@@ -1,0 +1,58 @@
+# 21 · FastAPI Gateway：鉴权、限流、SSE、取消与最小 RAG
+
+## 1. 范围
+
+`services/gateway/app.py` 是一个挂在 vLLM `llm-api` 前面的 FastAPI 网关：
+
+- `POST /generate`：prompt → SSE（`delta` / `usage` / `done` / `[DONE]`）或非流式 JSON
+- `POST /rag-ingest`：文档分块入内存向量库
+- `POST /rag-generate`：检索 top-k → 上下文注入 → 生成 + citations
+- `GET /health`、`GET /metrics`：给 kubelet/Prometheus，按设计不鉴权
+- `X-API-Key` 或 `Authorization: Bearer`；只有 `/generate`、`/rag-*` 需要 key
+- 每 key 滑动窗口 RPM 限流（进程内）；超限 429 + `Retry-After`
+- 客户端断开 SSE 后关闭上游 aiohttp 流；vLLM 的 `with_cancellation` 取消生成
+
+部署用 `vllm/vllm-openai:v0.26.0` 镜像 + ConfigMap（镜像已缓存，含 fastapi/uvicorn/
+aiohttp/prometheus-client）；`services/gateway/Dockerfile` 是后续独立轻量镜像的入口。
+
+## 2. 已用集群验证的结果
+
+| 检查 | 结果 |
+|---|---|
+| `GET /health` | `{"status":"ok","upstream":"ok"}` |
+| `/generate` SSE（max_tokens=32） | 正常输出 `delta`；`finish_reason:length`；usage；done；`[DONE]` |
+| 无 API key 调 `/generate` | `401 Unauthorized`，gateway access log 确认 |
+| `ratelimit-test`（5 RPM）连续 6 次 | 5×`200` + 第 6 次 `429` |
+| Prometheus | kubelet 200 `/health`、10.42.0.93 `/metrics` 200；ServiceMonitor 已抓到 gateway |
+| 客户端取消 | 首个 delta 52.9ms；running before cancel=1；关闭后 **90.2ms** running=0 |
+
+取消测试用 `scripts/cancel_probe.py`，关闭 SSE 后每约 20ms 轮询两份 vLLM `/metrics`：
+`baseline running=0 → 1 → 0`。第一次样本在 t+33.4ms 仍为1、t+90.2ms 为0，因此
+**实测 90.2ms < 100ms**；但只有一轮且轮询有 20ms 粒度，实际值可能在 33–90ms 之间。
+正式验收建议重复 3 次取最差。
+
+## 3. 本地测试
+
+`services/gateway/test_app.py` 用 `http.server` 假上游覆盖：401、非流式、SSE、
+限流、health、RAG ingest/generate 及 RAG SSE citations；`pytest` 8 passed。
+
+## 4. 最小 RAG 的边界
+
+`rag.py` 是零外部依赖 MVP：
+
+- 段落/固定窗口分块（≤600 字符、80 overlap）
+- 英文词 + 中文 bigram 的 signed hashing 512 维 embedding
+- 内存 list + cosine top-k；重启丢失
+- 返回 citations（doc/title/chunk/score/text 摘要）
+
+它打通了 `ingest → chunk → vector → retrieve → 注入 → 生成 → citation` 接口，但
+embedding 不是语义模型，检索质量有限；换 sentence-transformers/Chroma 只需替换
+`rag.py`，HTTP API 不变。
+
+## 5. 待完成
+
+- 部署 RAG 新版本并做一次真实问答 + citation 验证
+- gateway 的 50 并发压测（需要绕过或提高 RPM）与 k6/Locust harness
+- CI（pytest + 配置/YAML 校验）
+- 成本模型、Top-15 troubleshooting
+- 单机多卡 E16 最后做
