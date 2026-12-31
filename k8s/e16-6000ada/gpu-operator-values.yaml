@@ -1,0 +1,12 @@
+# GPU Operator for K3s nodes. The Vast.ai VM image already has the NVIDIA driver.
+# K3s's containerd paths differ from the Operator defaults.
+driver:
+  enabled: false
+toolkit:
+  env:
+    - name: CONTAINERD_CONFIG
+      value: /var/lib/rancher/k3s/agent/etc/containerd/config.toml
+    - name: CONTAINERD_SOCKET
+      value: /run/k3s/containerd/containerd.sock
+    - name: RUNTIME_DROP_IN_CONFIG
+      value: /var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.d/99-nvidia.toml

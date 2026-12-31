@@ -1,0 +1,46 @@
+# Optional: larger-model capacity check on 2x48GB RTX 6000 Ada (one node).
+# Same Helm release/objects as values-tp2.yaml; use after the 3B run.
+nameOverride: vllm-tp2
+fullnameOverride: vllm-tp2
+appLabel: vllm-tp2
+replicaCount: 1
+
+model:
+  id: Qwen/Qwen2.5-14B-Instruct
+  servedName: qwen2.5-14b
+  maxModelLen: 8192
+  tensorParallelSize: 2
+
+engine:
+  maxNumBatchedTokens: 1024
+
+tracing:
+  enabled: false
+
+resources:
+  requests:
+    cpu: "8"
+    memory: "32Gi"
+    nvidia.com/gpu: "2"
+  limits:
+    memory: "64Gi"
+    nvidia.com/gpu: "2"
+
+dshm:
+  sizeLimit: 32Gi
+hfCache:
+  hostPath: /var/lib/vllm/hf-cache
+
+pdb:
+  enabled: false
+
+autoscaling:
+  keda:
+    enabled: false
+
+monitoring:
+  namespace: monitoring
+  serviceMonitor:
+    enabled: false
+  prometheusRule:
+    enabled: false

@@ -75,6 +75,8 @@
 [22-cost-model.md](docs/22-cost-model.md)。
 **Troubleshooting**：真实踩过的 Top-15 故障排查手册见
 [23-troubleshooting.md](docs/23-troubleshooting.md)。
+**E16 单机多卡（预置）**：独立 2 节点 ×2 RTX 6000 Ada（每台 2×48GB）的 TP=2 前置、
+values 和压测步骤见 [24-e16-6000ada.md](docs/24-e16-6000ada.md)。
 
 ## 仓库结构
 
