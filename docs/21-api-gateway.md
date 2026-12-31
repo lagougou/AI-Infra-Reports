@@ -77,3 +77,43 @@ embedding 不是语义模型，检索质量有限；换 sentence-transformers/Ch
 - `.github/workflows/ci.yml`：gateway pytest + Python 编译 + helm lint/template。
 - 下一步在集群内对 **gateway**（不是直连 vLLM）跑 50 并发，验证 gateway 本身
   是否也能满足 TTFT P95<500ms（`local-demo-key:6000` 的速率上限足够）。
+
+## 8. Gateway 50 并发 SSE 压测（2026-12-31）
+
+### 直连 vLLM 对照（aiohttp `scripts/bench.py`，c=50，400 请求）
+
+- TTFT p50 153–176ms，p95 **383–483ms**，p99 1191–1223ms
+- 吞吐 37.56–38.66 req/s，~3018–2930 tok/s，400/400 成功
+
+### 经 gateway（`scripts/gateway_bench.py`，c=50，max_tokens=128，400 请求）
+
+| 轮次 | TTFT p95 | req/s | 结果 |
+|---|---:|---:|---|
+| Locust 50 users（90s） | 3400ms | 23.75 | 0 fail；但客户端本身也增加了变量 |
+| aiohttp gateway bench | 3411ms | 11.8 | 397/400，3 个 upstream connection reset |
+| 重启后第 1 轮 | **440ms** | 43.03 | 400/400 |
+| 空闲 180s 后 | 1200ms | 25.98 | 398/400，2 个 client ServerDisconnected |
+| 最新代码重启后立即 | 1247ms | 29.79 | 400/400 |
+| 空闲 180s 后 | **423ms** | 42.86 | 400/400 |
+| 连续第 2 轮 | **362ms** | 45.51 | 400/400 |
+| 连续第 3 轮 | **441ms** | 44.05 | 400/400 |
+
+好轮次 gateway 与直连基本同档（TTFT p95 362–441ms）。好轮次的
+`gateway_time_to_first_token_seconds` p95 297–459ms，
+`gateway_upstream_first_delta_seconds` p95 282–415ms，
+`gateway_upstream_response_headers_seconds` p95 78–95ms，
+loop lag max 33ms，vLLM waiting 0–6，活跃流可达 50。
+
+**未解决：间歇性退化**。约 2/4 轮出现 p95 1.2–1.25s、吞吐 26–30 req/s；一次更早的
+bad run 出现 3 个 upstream `Connection reset by peer`。已排查：
+
+- gateway CPU 0.15–0.38 core，非 CPU 饱和；内存 ~53MB / limit 512Mi，无 OOM
+- gateway Pod restarts=0，日志无 traceback（健康检查 2s 超时已改 5s，readiness 6s）
+- vLLM server-side TTFT 在可观测窗口仍是 0.23–0.45s；vLLM waiting 0–6
+- 事件中没有 vLLM 的 Unhealthy/readiness 失败（只有 gateway 自己滚动更新的启动失败）
+- `kube_endpoint_address_available` 在该监控栈没有数据（KSM collector 未开启）
+- bad run 当场没有抓到新的 first-delta/loop-lag-max 指标（10m 窗口已滚过）
+
+结论：成功轮次可宣称 **gateway c50 TTFT p95<500ms**；但 **稳定性尚未证实**，需要更多连续
+运行或设计 force-close/多 worker 对照实验后，才能作为最终 SLO 结论。当前把 intermittency
+列为 known issue，不归因于 OTel。
