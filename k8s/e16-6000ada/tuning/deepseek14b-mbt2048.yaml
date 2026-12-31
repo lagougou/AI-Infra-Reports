@@ -1,0 +1,3 @@
+# Tuning overlay for values-tp2-deepseek-r1-14b.yaml: raise prefill token budget.
+engine:
+  maxNumBatchedTokens: 2048

@@ -1,0 +1,10 @@
+# 4096 token budget + allow up to 4 concurrent chunked prefills.
+engine:
+  maxNumBatchedTokens: 4096
+  extraArgs:
+    - "--max-num-partial-prefills"
+    - "4"
+    - "--max-long-partial-prefills"
+    - "4"
+    - "--long-prefill-token-threshold"
+    - "2048"
