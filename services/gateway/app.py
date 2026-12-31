@@ -59,6 +59,15 @@ ACTIVE_STREAMS = Gauge(
 COMPLETION_TOKENS = Counter(
     "gateway_completion_tokens_total", "Completion tokens reported by upstream", ["endpoint"]
 )
+UPSTREAM_HEADERS_SECONDS = Histogram(
+    "gateway_upstream_response_headers_seconds",
+    "Time from sending the upstream request to receiving response headers",
+    ["endpoint"],
+    buckets=(0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1, 1.5, 2, 3, 5, 10, 30),
+)
+LOOP_LAG_SECONDS = Gauge(
+    "gateway_event_loop_lag_seconds", "Event loop scheduling lag (0.05s heartbeat)"
+)
 
 
 class Principal(NamedTuple):
@@ -186,6 +195,13 @@ def create_app(
     )
     timeout_s = upstream_timeout_s or float(os.getenv("UPSTREAM_TIMEOUT_S", "300"))
 
+    async def _loop_lag_monitor() -> None:
+        while True:
+            before = time.perf_counter()
+            await asyncio.sleep(0.05)
+            lag = max(0.0, time.perf_counter() - before - 0.05)
+            LOOP_LAG_SECONDS.set(lag)
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.upstream_url = upstream
@@ -196,11 +212,17 @@ def create_app(
         app.state.http = aiohttp.ClientSession(
             timeout=aiohttp.ClientTimeout(total=timeout_s)
         )
+        lag_task = asyncio.create_task(_loop_lag_monitor())
         logger.info("gateway started: upstream=%s model=%s keys=%d",
                     upstream, model, len(keys))
         try:
             yield
         finally:
+            lag_task.cancel()
+            try:
+                await lag_task
+            except asyncio.CancelledError:
+                pass
             await app.state.http.close()
 
     app = FastAPI(title="vLLM SRE Gateway", version="0.1.0", lifespan=lifespan)
@@ -306,10 +328,14 @@ def create_app(
                 if prelude:
                     for event in prelude:
                         yield _sse(event)
+                upstream_post_started = time.perf_counter()
                 async with request.app.state.http.post(
                     f"{request.app.state.upstream_url}/v1/chat/completions",
                     json=payload,
                 ) as upstream_resp:
+                    UPSTREAM_HEADERS_SECONDS.labels(endpoint=endpoint).observe(
+                        time.perf_counter() - upstream_post_started
+                    )
                     if upstream_resp.status != 200:
                         raw = await upstream_resp.text()
                         stream_status = "error"
