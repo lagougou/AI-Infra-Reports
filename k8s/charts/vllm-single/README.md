@@ -20,6 +20,9 @@
 ## 校验
 
 ```bash
+# helm upgrade/install needs the kubeconfig; lint/template do not.
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+
 helm lint .
 helm template vllm . -n llm > /tmp/vllm-chart-rendered.yaml
 ```
@@ -27,6 +30,8 @@ helm template vllm . -n llm > /tmp/vllm-chart-rendered.yaml
 ## 新集群安装
 
 ```bash
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+
 sudo k3s kubectl create namespace llm --dry-run=client -o yaml | sudo k3s kubectl apply -f -
 
 helm upgrade --install vllm . -n llm \
