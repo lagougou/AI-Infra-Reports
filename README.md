@@ -77,6 +77,8 @@
 [23-troubleshooting.md](docs/23-troubleshooting.md)。
 **E16 单机多卡（已完成）**：单台 2×RTX 6000 Ada（96GB）的 TP=2 与 2×TP1、14B 实测、
 values 和压测步骤见 [24-e16-6000ada.md](docs/24-e16-6000ada.md)。
+**Cilium + eBPF 故障实验（前置）**：两台 CPU 机 + Tailscale + Cilium/Hubble 的网络故障
+实验计划见 [25-cilium-ebpf-lab.md](docs/25-cilium-ebpf-lab.md)。
 
 ## 仓库结构
 

@@ -1,0 +1,18 @@
+# Fault injection: allow client -> server:80 only; DNS (UDP/TCP 53) is dropped.
+# This makes `curl http://server.netlab` fail to resolve while direct IP still works.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: client-allow-server-only
+  namespace: netlab
+spec:
+  podSelector:
+    matchLabels: {role: client}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels: {app: server}
+      ports:
+        - protocol: TCP
+          port: 80
