@@ -83,7 +83,18 @@ c=100 过载，不再满足 SLO。
    先保留 tracing，但长期高流量注意 vLLM #60508 的 OTel SDK 1.40 meter leak。
 7. **V1 没有 detailed trace**：vLLM 0.26.0 的 V1 engine 不消费
    `--collect-detailed-traces`；每请求只有一个 `llm_request` span。
-8. **CPU/内存不是 LLM 推理瓶颈**：3B / 4090 的 GPU 100% 时 CPU 只 ~0.1 核，
+8. **Tailscale DNS search 污染集群 DNS**：Tailscale `accept-dns=true` 会把
+   `search tail9ed3a2.ts.net` 写进节点 `/etc/resolv.conf`，Kubelet 再带进 Pod 的
+   resolv.conf。FQDN `llm-api.llm.svc.cluster.local` 含 4 个点 < ndots:5，解析器会先拼
+   `.tail9ed3a2.ts.net` 发给 CoreDNS；CoreDNS 只能转发到上游 10.0.2.3，超时后客户端
+   报 "Could not resolve host"。kubelet 探针用 Pod IP，不受影响。
+   - 快速验证：给 FQDN 加尾点，`http://llm-api.llm.svc.cluster.local.:8000/health`
+     返回 200，即可确认是 search domain 问题。
+   - 长期修复：在 K8s 节点上 `sudo tailscale set --accept-dns=false`，确认
+     `/etc/resolv.conf` 不含 tailnet search；重建 Pod 让新的 resolv.conf 生效。
+   - 这也会让 CoreDNS 日志里出现大量 `*.tail9ed3a2.ts.net` 和
+     `huggingface.co` 的 upstream timeout。
+9. **CPU/内存不是 LLM 推理瓶颈**：3B / 4090 的 GPU 100% 时 CPU 只 ~0.1 核，
    主机内存 ~2.8GiB；不要只凭 CPU 扩容。
 
 ## 4. 还没做（按优先级）
