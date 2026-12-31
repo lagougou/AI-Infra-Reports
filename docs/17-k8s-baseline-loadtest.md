@@ -225,3 +225,39 @@ Service c=50、400 请求 ×2（node1/node3 都是 580.196.07；两个副本）�
   （p95 372–402ms，吞吐 3.4–3.6k out tok/s）。
 - 1 副本 c=50 的 p95 是 628–702ms，不达标；1 副本 c=25 的 p95 338ms 可以。
 - 同每卡并发时横向扩展基本线性（约 98%），这是健康的结果。
+
+## 8. 大负载：c=100、长 prompt（2026-12-31 14:47）
+
+配置仍为 1024 + 2 副本 + tracing；`--concurrency 100 --requests-per-level 600
+--max-tokens 256 --prompt-chars 2000 --unique-prompt`（`/tmp/big_c100.csv`）。
+
+| 指标 | c=50（1024 基线） | c=100 大负载 |
+|---|---:|---:|
+| ok / err | 400 / 0 | 600 / 0 |
+| prompt_tokens_avg | 434.8 | **1003.9** |
+| completion_tokens 平均 | 78.1 | 76.4（提前 EOS，未到 256） |
+| TTFT p50 | 194.7 ms | 295.5 ms |
+| TTFT p95 | **370.9 ms** | **1631.5 ms** |
+| TTFT p99 | 533.9 ms | 2385.7 ms |
+| TPOT p50 | 11.2 ms | 30.3 ms |
+| TPOT p95 | 12.7 ms | 37.3 ms |
+| ITL p50 / p95 / p99 | 8.9 / 39.4 / 46.6 ms | 40.7 / 59.5 / 144.9 ms |
+| e2e p50 / p95 | 1075.1 / 1227.9 ms | 2694.6 / 4034.3 ms |
+| req/s | 44.26 | 34.3 |
+| out tok/s | 3456.6 | 2619.9 |
+| input tok/s | 19244.2 | 34436.7 |
+
+- c=100 + 1004 token prompt 让 input tok/s 提到约 34.4k，但 **output tok/s 反而 −24%**，
+  TTFT p95 从 371ms 升到 **1.63s**，TTFT p99 2.39s，ITL p99 145ms。
+  说明这个工作点已经明显过载（队列无法消化），`c=50` 是更合适的 SLO 工作点。
+- completion_tokens 平均只有 76，说明很多请求在 256 上限之前遇到 EOS；
+  “长 prompt”比“长输出”更明显（prompt 平均从 435 → 1004）。
+- GPU 资源证据（Grafana 截图）：GPU util 峰值 100%，power ~450W，
+  temperature 峰值 ~60°C；GPU memory 22.8GiB used 是 vLLM 预分配池，不是泄漏。
+- **CPU / 主机内存不是瓶颈**：Node CPU 在压测期间仍 <约 10%；Node memory 约 10%，
+  基本平稳；vLLM Pod CPU 峰值约 **0.11 cores**；Pod working set ~2.8GiB，平稳。
+  这个 3B / 4090 的负载是 GPU-bound（队列/解码调度），不是 CPU 或 host memory bound。
+  注意 CPU 面板是 `rate(...[5m])`，短时峰值会被平滑，但离 100% 仍很远。
+- KV cache 面板在 **load 结束后的 14:48 显示 0**，属于 gauge 瞬时值正常回落；
+  窗口最大使用率需用 `max_over_time(vllm:kv_cache_usage_perc[30m])` 再确认。
+  CPU/内存截图时间轴为 25 分钟，17s 的短负载在较长面板上也会被采样/平滑得很不明显。
