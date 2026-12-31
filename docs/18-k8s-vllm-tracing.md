@@ -281,3 +281,34 @@ sudo k3s kubectl -n llm exec -it loadgen -- python3 /tmp/jaeger_pair_stats.py \
 ```
 
 warmup 只有 vLLM span、没有 client span，会被跳过；预期配对数约 400。
+
+## 9. 客户端/服务端 span 配对统计（`clienttrace_c50`，400 对）
+
+`traces_returned=401, matched_pairs=400`（warmup 的 server span 不配对；1 条可能是验证请求）。
+
+| metric (ms) | p50 | p95 | p99 |
+|---|---:|---:|---:|
+| client span duration | 1075.2 | 1227.9 | 1341.6 |
+| server span duration | 1060.4 | 1206.8 | 1299.5 |
+| **client − server duration** | **10.28** | **35.69** | 48.76 |
+| client start → server start | 0.51 | 16.62 | 27.43 |
+| server end → client end | 20.73 | 28.13 | 34.50 |
+| client TTFT | 194.7 | 370.9 | 533.9 |
+| server TTFT | 179.1 | 339.8 | 488.1 |
+| **client − server TTFT** | **11.68** | **33.73** | 52.24 |
+| server e2e | 1059.5 | 1206.3 | 1299.0 |
+| server queue | 41.92 | **224.1** | 300.5 |
+| server prefill | 82.82 | 124.6 | 126.4 |
+| server decode | 857.9 | 978.3 | 1049.6 |
+
+结论：
+
+- **客户端链路（HTTP/TCP/客户端调度）不是主要瓶颈**：总时长差 p95 只有 **35.69ms**
+  （约 2.9% of 1227.9ms），client−server TTFT p95 33.73ms（约 9% of 370.9ms）。
+- **TTFT 的主要来源是服务端 queue**：server queue p95 **224.1ms**，是 server TTFT p95
+  (339.8ms) 的最大分量；prefill p95 124.6ms，且 p95→p99 基本不涨（124.6→126.4），
+  prefill 尾部很稳定；decode p95 978ms。
+- client−server duration 和 client−server TTFT 是**逐请求配对差**的分位数，不能用不同
+  分布的分位数相减；表中把各个 p95 相加会失真。
+- `server schedule queue` 是下一步若要继续优化 p95 时应优先看的地方；当前
+  client TTFT p95 370.9ms、p99 533.9ms，p95 <500ms 目标已满足。
