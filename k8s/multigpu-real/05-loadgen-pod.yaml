@@ -11,7 +11,9 @@ spec:
     - name: loadgen
       image: vllm/vllm-openai:v0.26.0
       imagePullPolicy: IfNotPresent
-      command: ["sleep", "7200"]
+      # Keep the helper alive for a full day so a long lab session does not
+      # leave an expired Pod (sleep 7200 previously expired after 2h).
+      command: ["sleep", "86400"]
       resources:
         requests:
           cpu: "1"
