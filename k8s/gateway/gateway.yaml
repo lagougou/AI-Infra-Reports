@@ -1,0 +1,97 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-gateway
+  namespace: llm
+  labels:
+    app: llm-gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: llm-gateway
+  template:
+    metadata:
+      labels:
+        app: llm-gateway
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: gateway
+          # The vLLM image is already cached on both nodes and includes
+          # fastapi/uvicorn/aiohttp/prometheus-client; no extra image pull/build
+          # is needed for this lab. A standalone Dockerfile is in services/gateway.
+          image: vllm/vllm-openai:v0.26.0
+          imagePullPolicy: IfNotPresent
+          command:
+            - python3
+            - -m
+            - uvicorn
+            - app:app
+            - --app-dir
+            - /app
+            - --host
+            - 0.0.0.0
+            - --port
+            - "8080"
+          env:
+            - name: UPSTREAM_URL
+              value: http://llm-api.llm.svc.cluster.local:8000
+            - name: MODEL_NAME
+              value: qwen2.5-3b
+            - name: GATEWAY_API_KEYS
+              valueFrom:
+                secretKeyRef:
+                  name: llm-gateway-api-keys
+                  key: GATEWAY_API_KEYS
+            - name: GATEWAY_RATE_LIMIT_RPM
+              value: "60"
+            - name: GATEWAY_LOG_LEVEL
+              value: INFO
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            # local TCP check: upstream being temporarily unavailable should not
+            # restart the gateway (readiness handles that).
+            tcpSocket:
+              port: 8080
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: gateway-code
+              mountPath: /app
+      volumes:
+        - name: gateway-code
+          configMap:
+            name: gateway-code
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm-gateway
+  namespace: llm
+  labels:
+    app: llm-gateway
+spec:
+  type: ClusterIP
+  selector:
+    app: llm-gateway
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP

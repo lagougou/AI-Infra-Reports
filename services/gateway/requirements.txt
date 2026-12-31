@@ -1,0 +1,3 @@
+fastapi[standard]>=0.133,<0.137
+aiohttp>=3.13.3
+prometheus-client>=0.18.0
