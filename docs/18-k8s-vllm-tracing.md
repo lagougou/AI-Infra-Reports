@@ -163,3 +163,66 @@ sudo k3s kubectl -n llm exec -it loadgen -- python3 /tmp/jaeger_llm_stats.py \
   GC 停顿、RSS 增长），只是不能拿 400 请求的这次测量去定量归因。正式长跑前应观察
   vLLM 进程 RSS/GC，或考虑 NoOpMeterProvider / 升级修复后的 SDK。
 - 结论：**tracing-on 可以保留**；这次运行中 tracing 没有观测到明显开销。
+
+## 6. 客户端 OTel span：把 client → vLLM 串成一条 trace
+
+`scripts/bench.py` 新增两个可选参数：
+
+- `--trace-endpoint http://jaeger.monitoring.svc.cluster.local:4317`
+  （OTLP gRPC；Python exporter 这里用 `http://`，不是 vLLM CLI 的 `grpc://`）
+- `--trace-service llm-bench`
+
+设置后，每个正式请求会：
+
+1. 生成一个 client span，operation `bench.chat.completions`；
+2. 通过 W3C `traceparent` 把它传给 vLLM；
+3. vLLM 的 `llm_request` span 用同一 trace ID，并成为它的 child；
+4. warmup 不加 client span。
+
+### 验证步骤
+
+先恢复 vLLM 的 tracing（如果上一步 tracing-off 对照删了 OTLP 参数）：
+
+```bash
+sudo k3s kubectl apply -f 02-vllm-single.yaml
+sudo k3s kubectl -n llm rollout status deployment/vllm-single --timeout=10m
+```
+
+更新 bench script 的 ConfigMap（然后重建 loadgen，确保挂载的是新脚本）：
+
+```bash
+curl -fsSL -o /tmp/bench.py \
+  https://raw.githubusercontent.com/lagougou/AI-Infra-Reports/main/scripts/bench.py
+sudo k3s kubectl -n llm create configmap bench-script \
+  --from-file=bench.py=/tmp/bench.py --dry-run=client -o yaml | \
+  sudo k3s kubectl apply -f -
+sudo k3s kubectl -n llm delete pod loadgen
+sudo k3s kubectl apply -f 05-loadgen-pod.yaml
+sudo k3s kubectl -n llm wait --for=condition=Ready pod/loadgen --timeout=180s
+```
+
+先跑一个 1 请求 smoke test（注意会先发 2 个 warmup，它们不计入 client span）：
+
+```bash
+sudo k3s kubectl -n llm exec -it loadgen -- python3 /scripts/bench.py \
+  --url http://llm-api.llm.svc.cluster.local:8000/v1/chat/completions \
+  --model qwen2.5-3b \
+  --concurrency 1 --requests-per-level 1 --max-tokens 16 --prompt-chars 800 \
+  --unique-prompt --trace-endpoint http://jaeger.monitoring.svc.cluster.local:4317 \
+  --trace-service llm-bench --out /tmp/clienttrace_smoke.csv
+```
+
+输出会给出一行 `sample_trace_id=<32 hex>`。在 Jaeger UI 里选择服务 `llm-bench`，
+或直接查：
+
+```bash
+curl -s http://jaeger.monitoring.svc.cluster.local:16686/api/traces/<trace_id>
+```
+
+预期这条 trace 有 **2 个 service、2 个 span**：
+
+- `llm-bench` / `bench.chat.completions`（parent）
+- `vllm-single` / `llm_request`（child）
+
+如果只有 client span 或只有 server span，检查 vLLM 的 OTLP args 是否仍然存在、
+以及 `traceparent` 是否被客户端自动注入。

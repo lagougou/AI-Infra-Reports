@@ -14,6 +14,11 @@ LLM 推理服务压测脚本（OpenAI 兼容接口，流式）
   - 通过流式 SSE 测 TTFT（首 token 延迟）
   - TPOT = (总耗时 - TTFT) / (输出token数 - 1)
   - 吞吐 = 总输出 token / 该档位墙钟时间
+
+可选 OTel 客户端 tracing（需要镜像里有 opentelemetry SDK/exporter）:
+  --trace-endpoint http://jaeger.monitoring.svc.cluster.local:4317 \
+  --trace-service llm-bench
+  每个正式请求会生成一个 client span，并注入 W3C traceparent 给 vLLM。
 """
 import argparse
 import asyncio
@@ -37,7 +42,7 @@ def build_prompt(chars: int) -> str:
     return s[:chars] + "\n请用三句话总结上面的内容。"
 
 
-async def one_request(session, url, model, messages, max_tokens, timeout):
+async def one_request(session, url, model, messages, max_tokens, timeout, headers=None):
     payload = {
         "model": model,
         "messages": messages,
@@ -54,7 +59,8 @@ async def one_request(session, url, model, messages, max_tokens, timeout):
     err = None
     try:
         async with session.post(
-            url, json=payload, timeout=aiohttp.ClientTimeout(total=timeout)
+            url, json=payload, timeout=aiohttp.ClientTimeout(total=timeout),
+            headers=headers or {},
         ) as resp:
             if resp.status != 200:
                 err = f"HTTP {resp.status}: {(await resp.text())[:200]}"
@@ -108,11 +114,18 @@ def pct(values, p):
     return s[k]
 
 
-async def run_level(args, session, level, prompt, timeout):
+async def run_level(args, session, level, prompt, timeout, tracer=None):
     n_requests = args.requests_per_level or max(level * 4, 8)
     sem = asyncio.Semaphore(level)
+    args.last_trace_id = None
+    propagate = None
+    if tracer is not None:
+        from opentelemetry import propagate as _propagate
+        propagate = _propagate
+    sample_trace_id = None
 
     async def worker(_i):
+        nonlocal sample_trace_id
         async with sem:
             if args.unique_prompt:
                 # 随机前缀：强制击穿 prefix caching，模拟真实流量
@@ -120,9 +133,33 @@ async def run_level(args, session, level, prompt, timeout):
             else:
                 content = prompt
             messages = [{"role": "user", "content": content}]
-            return await one_request(
-                session, args.url, args.model, messages, args.max_tokens, timeout
-            )
+            if tracer is None:
+                return await one_request(
+                    session, args.url, args.model, messages, args.max_tokens, timeout
+                )
+            headers = {}
+            with tracer.start_as_current_span("bench.chat.completions") as span:
+                span.set_attribute("bench.concurrency", level)
+                span.set_attribute("gen_ai.request.model", args.model)
+                span.set_attribute("gen_ai.request.max_tokens", args.max_tokens)
+                propagate.inject(headers)
+                if sample_trace_id is None:
+                    trace_id = span.get_span_context().trace_id
+                    sample_trace_id = format(trace_id, "032x")
+                res = await one_request(
+                    session, args.url, args.model, messages, args.max_tokens, timeout,
+                    headers=headers,
+                )
+                if res.get("ok"):
+                    span.set_attribute("gen_ai.usage.prompt_tokens", res.get("prompt_tokens", 0))
+                    span.set_attribute("gen_ai.usage.completion_tokens", res.get("out_tokens", 0))
+                    span.set_attribute("bench.ttft_ms", round(res.get("ttft", 0) * 1000, 2))
+                    span.set_attribute("bench.tpot_ms", round(res.get("tpot", 0) * 1000, 2))
+                    span.set_attribute("bench.ok", True)
+                else:
+                    span.set_attribute("bench.ok", False)
+                    span.set_attribute("bench.error", res.get("error", "")[:200])
+                return res
 
     # 预热：每个档位前先打 2 个请求，避免首请求 JIT 影响
     for _ in range(args.warmup):
@@ -166,6 +203,8 @@ async def run_level(args, session, level, prompt, timeout):
     }
     if errs:
         row["first_error"] = errs[0]["error"][:120]
+    if tracer is not None and sample_trace_id:
+        args.last_trace_id = sample_trace_id
     return row
 
 
@@ -182,16 +221,39 @@ async def main():
     ap.add_argument("--unique-prompt", action="store_true",
                     help="每个请求加随机前缀，击穿 prefix caching，模拟真实流量")
     ap.add_argument("--out", default="results.csv")
+    ap.add_argument("--trace-endpoint", default="",
+                    help="OTLP gRPC endpoint for client spans, e.g. "
+                         "http://jaeger.monitoring.svc.cluster.local:4317")
+    ap.add_argument("--trace-service", default="llm-bench")
     args = ap.parse_args()
 
     prompt = build_prompt(args.prompt_chars)
+
+    trace_provider = None
+    tracer = None
+    if args.trace_endpoint:
+        from opentelemetry import trace
+        from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter
+        from opentelemetry.sdk.resources import Resource
+        from opentelemetry.sdk.trace import TracerProvider
+        from opentelemetry.sdk.trace.export import BatchSpanProcessor
+
+        trace_provider = TracerProvider(
+            resource=Resource.create({"service.name": args.trace_service})
+        )
+        trace_provider.add_span_processor(
+            BatchSpanProcessor(OTLPSpanExporter(endpoint=args.trace_endpoint, insecure=True))
+        )
+        trace.set_tracer_provider(trace_provider)
+        tracer = trace.get_tracer("llm-bench")
+        print(f"client tracing -> {args.trace_endpoint} as {args.trace_service}", flush=True)
 
     conn = aiohttp.TCPConnector(limit=0)
     timeout = aiohttp.ClientTimeout(total=args.timeout)
     async with aiohttp.ClientSession(connector=conn, timeout=timeout) as session:
         rows = []
         for level in [int(x) for x in args.concurrency.split(",")]:
-            row = await run_level(args, session, level, prompt, args.timeout)
+            row = await run_level(args, session, level, prompt, args.timeout, tracer)
             rows.append(row)
             print(
                 f"level={level:>3} ok={row['ok']}/{row['requests']} "
@@ -202,12 +264,18 @@ async def main():
             )
             if row.get("first_error"):
                 print("  first error:", row["first_error"], flush=True)
+            if tracer is not None and getattr(args, "last_trace_id", None):
+                print(f"  sample_trace_id={args.last_trace_id}", flush=True)
 
     with open(args.out, "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         w.writeheader()
         w.writerows(rows)
     print(f"\n结果已写入 {args.out}")
+    if trace_provider is not None:
+        trace_provider.force_flush(30000)
+        trace_provider.shutdown()
+        print("client traces flushed", flush=True)
 
 
 if __name__ == "__main__":
