@@ -8,6 +8,13 @@ not the old 4090 cluster. Commands run on **e16-node1** with the new kubeconfig:
 export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
 ```
 
+> **Tracing overlay 不是独立的 values 文件。** `-f .../values-tracing-*.yaml` 必须和
+> `-f k8s/e16-6000ada/values-tp2.yaml`（或 `values-replicas.yaml`）一起用，否则 chart
+> 会回到默认值：`monitoring.serviceMonitor.enabled=true`、`prometheusRule.enabled=true`，
+> 与这里手工 apply 的 `llm-gpu-lab` PrometheusRule / `e16-vllm` ServiceMonitor 冲突，
+> Helm 会报 ownership/label 错误。出现冲突时不要删除监控资源来迁就 chart，补上基础
+> values 再 `helm upgrade --install` 即可。
+
 ## 1. Install kube-prometheus-stack
 
 ```bash
