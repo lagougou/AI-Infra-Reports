@@ -1,0 +1,50 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gateway-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: services/gateway/requirements-dev.txt
+      - name: Install gateway test deps
+        run: python -m pip install -r services/gateway/requirements-dev.txt
+      - name: Run gateway unit tests
+        run: python -m pytest -q services/gateway
+
+  syntactically-valid:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Compile Python files
+        run: python -m compileall -q services/gateway scripts loadtest
+
+  helm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: v3.16.4
+      - name: Lint chart
+        run: helm lint k8s/charts/vllm-single
+      - name: Render chart (KEDA disabled)
+        run: helm template vllm k8s/charts/vllm-single -n llm > /tmp/vllm-chart.yaml
+      - name: Render chart (KEDA enabled)
+        run: >-
+          helm template vllm k8s/charts/vllm-single -n llm
+          --set autoscaling.keda.enabled=true > /tmp/vllm-chart-keda.yaml

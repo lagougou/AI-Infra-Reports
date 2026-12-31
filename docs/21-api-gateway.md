@@ -56,3 +56,24 @@ embedding 不是语义模型，检索质量有限；换 sentence-transformers/Ch
 - CI（pytest + 配置/YAML 校验）
 - 成本模型、Top-15 troubleshooting
 - 单机多卡 E16 最后做
+
+## 6. RAG 实际验证（2026-12-31）
+
+修复同 doc_id 重复 ingest 的幂等 bug（`f818936`）后重启 gateway 并清空内存库：
+
+- ingest：`{"chunks":1,"chunk_ids":["kv#0000"],"stats":{"documents":1,"chunks":1,"dimension":512}}`
+- `/rag-generate`（top_k=2, stream=false）：回答
+  "KV cache stores key and value tensors. It helps in avoiding recomputation..."
+  并返回 `citations:[{"document":"kv","chunk_id":"kv#0000","score":0.2309,...}]`；
+  `prompt_tokens=94, completion_tokens=38, finish_reason=stop`。
+- 观察到首次未等 Pod 完成就删除的问题（日志为空）；应等待 Pod Succeeded 再读日志/删除。
+- 向量库为进程内内存，gateway 重启会清空，需要重新 ingest。
+
+## 7. Locust harness 与 CI
+
+- `loadtest/locustfile.py`：50 users SSE 压测，正常 HTTP 行 + 自定义 `LLM_TTFT` /
+  `LLM_TPOT` 事件行；每次请求唯一前缀。
+- 本地用 fake upstream 跑通（3 秒 2 用户 smoke；CSV 包含 TTFT p95 列）。
+- `.github/workflows/ci.yml`：gateway pytest + Python 编译 + helm lint/template。
+- 下一步在集群内对 **gateway**（不是直连 vLLM）跑 50 并发，验证 gateway 本身
+  是否也能满足 TTFT P95<500ms（`local-demo-key:6000` 的速率上限足够）。
