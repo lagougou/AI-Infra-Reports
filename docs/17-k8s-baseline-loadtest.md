@@ -276,3 +276,16 @@ Service c=50、400 请求 ×2（node1/node3 都是 580.196.07；两个副本）�
 **KV cache 仍不是瓶颈**。之前的“0”不表示指标缺失。
 
 已把 KV 面板的 legend 改成 `{{pod}}`，避免历史 Pod 和当前 Pod 的同名线混淆。
+
+### 8.2 c=100 的队列/运行峰值（30m max）
+
+按 `max_over_time(...[30m])` 的返回（旧 ReplicaSet `77c6...` 两个 Pod 都是 0，应忽略：
+
+- `vllm:num_requests_waiting` 峰值：当前 Pod `gmbp2`(node3) **1**、`mgvvz`(node1) **33**
+- `vllm:num_requests_running` 峰值：`gmbp2` **43**、`mgvvz` **56**（合计 99）
+
+说明：c=100 时确实最多约 99 个请求同时 running；`waiting` 峰值合计约 34（两个 Pod 的
+最大值不一定发生在同一时刻，不能直接相加当成同时队列）。低并发 c=50 时的 waiting 峰值
+只有 10/11，c=100 时明显出现排队，这与 TTFT p95 1.63s 对得上。
+`waiting` 的 per-Pod 峰值分布不均（33 vs 1）可能来自采样时刻/连接分布，需要按时间序列
+再看，不能凭两个 max 判断负载不均衡。
