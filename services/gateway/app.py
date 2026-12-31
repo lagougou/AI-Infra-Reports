@@ -69,6 +69,15 @@ UPSTREAM_HEADERS_SECONDS = Histogram(
 LOOP_LAG_SECONDS = Gauge(
     "gateway_event_loop_lag_seconds", "Event loop scheduling lag (0.05s heartbeat)"
 )
+LOOP_LAG_MAX_SECONDS = Gauge(
+    "gateway_event_loop_lag_max_seconds", "Max event loop lag since process start"
+)
+UPSTREAM_FIRST_DELTA_SECONDS = Histogram(
+    "gateway_upstream_first_delta_seconds",
+    "Time from upstream response headers to first content delta",
+    ["endpoint"],
+    buckets=(0.01, 0.025, 0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1, 1.5, 2, 3, 5, 10, 30),
+)
 
 
 class Principal(NamedTuple):
@@ -196,13 +205,20 @@ def create_app(
     )
     timeout_s = upstream_timeout_s or float(os.getenv("UPSTREAM_TIMEOUT_S", "300"))
     health_timeout_s = float(os.getenv("GATEWAY_HEALTH_TIMEOUT_S", "5"))
+    loop_lag_max = 0.0
 
     async def _loop_lag_monitor() -> None:
+        nonlocal loop_lag_max
         while True:
             before = time.perf_counter()
             await asyncio.sleep(0.05)
             lag = max(0.0, time.perf_counter() - before - 0.05)
             LOOP_LAG_SECONDS.set(lag)
+            if lag > loop_lag_max:
+                loop_lag_max = lag
+                LOOP_LAG_MAX_SECONDS.set(lag)
+            if lag > 0.2:
+                logger.warning("event loop blocked for %.3fs", lag)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -331,12 +347,15 @@ def create_app(
                     for event in prelude:
                         yield _sse(event)
                 upstream_post_started = time.perf_counter()
+                upstream_headers_at: float | None = None
+                upstream_first_delta_at: float | None = None
                 async with request.app.state.http.post(
                     f"{request.app.state.upstream_url}/v1/chat/completions",
                     json=payload,
                 ) as upstream_resp:
+                    upstream_headers_at = time.perf_counter()
                     UPSTREAM_HEADERS_SECONDS.labels(endpoint=endpoint).observe(
-                        time.perf_counter() - upstream_post_started
+                        upstream_headers_at - upstream_post_started
                     )
                     if upstream_resp.status != 200:
                         raw = await upstream_resp.text()
@@ -361,6 +380,12 @@ def create_app(
                             delta = choice.get("delta") or {}
                             content = delta.get("content")
                             if content:
+                                if (upstream_first_delta_at is None
+                                        and upstream_headers_at is not None):
+                                    upstream_first_delta_at = time.perf_counter()
+                                    UPSTREAM_FIRST_DELTA_SECONDS.labels(
+                                        endpoint=endpoint
+                                    ).observe(upstream_first_delta_at - upstream_headers_at)
                                 if first_token_at is None:
                                     first_token_at = time.perf_counter()
                                     TTFT_SECONDS.labels(endpoint=endpoint).observe(
