@@ -76,6 +76,25 @@ pdb:
   enabled: true
   minAvailable: 1
 
+autoscaling:
+  # Optional queue-based autoscaling. Install KEDA before enabling this.
+  # The deployment has only two GPUs in this lab, so 1..2 is the hard limit.
+  keda:
+    enabled: false
+    minReplicaCount: 1
+    maxReplicaCount: 2
+    pollingInterval: 15
+    cooldownPeriod: 300
+    scaleDownStabilizationSeconds: 300
+    prometheusAddress: http://kube-prometheus-stack-prometheus.monitoring.svc.cluster.local:9090
+    # Total waiting queue; AverageValue divides it by the current replica count.
+    # With 2 replicas, c=50 p95 had ~10 waiting per Pod, so threshold 8 keeps
+    # both replicas; at 1 replica the queue grows and triggers scale-up.
+    query: sum(vllm:num_requests_waiting) or vector(0)
+    queueThreshold: "8"
+    activationThreshold: "2"
+    metricName: vllm_waiting_queue
+
 podAnnotations: {}
 podLabels: {}
 nodeSelector: {}

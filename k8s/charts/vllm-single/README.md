@@ -101,3 +101,44 @@ helm diff upgrade vllm . -n llm   # 若安装 helm-diff plugin
 helm upgrade vllm . -n llm
 sudo k3s kubectl -n llm rollout status deployment/vllm-single --timeout=15m
 ```
+
+## 可选：KEDA 按 waiting queue 扩缩容
+
+GPU 只有 2 张，所以 `minReplicaCount: 1`、`maxReplicaCount: 2`。KEDA 的
+Prometheus scaler 每 15s 查询：
+
+```
+sum(vllm:num_requests_waiting) or vector(0)
+```
+
+使用 `AverageValue`（阈值 8/pod）。这来自 E15 的数据：c=50、2 副本时每 Pod
+waiting p95 约 10–11，阈值为 8 可以保持 2 副本；如果只有 1 副本，queue 会增长
+并触发扩到 2。缩容有 300s cooldown + 300s stabilization，避免流量刚停就缩。
+
+先安装 KEDA（需 KUBECONFIG）：
+
+```bash
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+helm repo add kedacore https://kedacore.github.io/charts
+helm repo update
+helm install keda kedacore/keda --namespace keda --create-namespace --version 2.21.2
+sudo k3s kubectl -n keda get pods
+sudo k3s kubectl get crd scaledobjects.keda.sh
+```
+
+然后开启 chart 的 ScaledObject：
+
+```bash
+helm upgrade vllm . -n llm --set autoscaling.keda.enabled=true
+sudo k3s kubectl -n llm get scaledobject,hpa
+```
+
+验证扩缩容时：负载持续足够长（KEDA 每 15s 才评估，扩容后的 Pod 还要加载模型），
+观察 `kubectl -n llm get pods -w` 和 Deployment replicas。空闲约 5 分钟后应回到
+1 个副本；负载来临时要从 1 个副本扩到 2 个，需要预留模型加载时间。
+
+关闭 KEDA 扩缩容回到固定 2 副本：
+
+```bash
+helm upgrade vllm . -n llm --set autoscaling.keda.enabled=false
+```
