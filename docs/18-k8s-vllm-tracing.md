@@ -226,3 +226,36 @@ curl -s http://jaeger.monitoring.svc.cluster.local:16686/api/traces/<trace_id>
 
 如果只有 client span 或只有 server span，检查 vLLM 的 OTLP args 是否仍然存在、
 以及 `traceparent` 是否被客户端自动注入。
+
+## 7. client → vLLM trace 验证成功（trace `a25a5289...`）
+
+1 请求 smoke test 的 Jaeger 结果：
+
+- trace ID：`a25a5289cb744081b91ff4545438b4d0`
+- 2 个 service、2 个 span，`warnings: null`
+- `llm-bench / bench.chat.completions`（client，parent）→
+  `vllm-single / llm_request`（server，**CHILD_OF** client span）
+
+| 项 | 值 |
+|---|---:|
+| client span duration | 156.873 ms |
+| server span duration | 153.414 ms |
+| client start → server start | 2.03 ms |
+| server end → client end | 1.429 ms |
+| client − server duration | 3.459 ms |
+| client `bench.ttft_ms` | 42.31 ms |
+| server `time_to_first_token` | 38.93 ms |
+| server `time_in_queue` | 0.057 ms |
+| server `time_in_model_prefill` | 29.52 ms |
+| server `time_in_model_decode` | 115.18 ms |
+| server `time_in_model_inference` | 144.70 ms |
+| server `e2e` | 152.93 ms |
+| client `bench.tpot_ms` | 7.62 ms |
+| server decode / 15 | 7.68 ms |
+
+- 旧的手动 `traceparent` warning 消失了，因为这次有真实导出的 parent span。
+- 客户端与服务端的总差值只有 **3.46ms**（含一次请求往返和客户端处理），
+  说明链路上下文正确、网络额外开销很小。
+- 服务端 TTFT 38.93ms = queue 0.057ms + prefill 29.52ms + 约 9.35ms 未单列开销。
+- 这是 concurrency=1、max_tokens=16 的单请求，只能验证 trace 结构；
+  50 并发下的尾部/队列结论仍看 §4 的 400 请求聚合。
