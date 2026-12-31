@@ -814,51 +814,6 @@
       }
     },
     {
-      "id": 18,
-      "type": "timeseries",
-      "title": "GPU SM clock",
-      "description": "SM 频率；满载时下降说明撞到功耗/温度墙",
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 64
-      },
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "avg by (hostname) (DCGM_FI_DEV_SM_CLOCK)",
-          "legendFormat": "{{hostname}} SM clock MHz"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "custom": {
-            "drawStyle": "line",
-            "lineWidth": 1,
-            "fillOpacity": 8,
-            "showPoints": "never"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom"
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "none"
-        }
-      }
-    },
-    {
       "id": 19,
       "type": "timeseries",
       "title": "Node CPU usage (%)",
@@ -1062,6 +1017,6 @@
   "timezone": "",
   "title": "LLM Inference Overview (K8s)",
   "uid": "llm-k8s-overview",
-  "version": 2,
+  "version": 3,
   "description": "vLLM 请求/延迟/GPU + Node/Pod CPU 与内存（Prometheus）"
 }

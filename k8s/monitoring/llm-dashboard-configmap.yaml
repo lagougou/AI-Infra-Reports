@@ -273,22 +273,8 @@ data:
     \    \"options\": {\n        \"legend\": {\n          \"displayMode\": \"list\"\
     ,\n          \"placement\": \"bottom\"\n        },\n        \"tooltip\": {\n \
     \         \"mode\": \"multi\",\n          \"sort\": \"none\"\n        }\n    \
-    \  }\n    },\n    {\n      \"id\": 18,\n      \"type\": \"timeseries\",\n    \
-    \  \"title\": \"GPU SM clock\",\n      \"description\": \"SM 频率；满载时下降说明撞到功耗/温度墙\"\
-    ,\n      \"gridPos\": {\n        \"h\": 8,\n        \"w\": 12,\n        \"x\"\
-    : 12,\n        \"y\": 64\n      },\n      \"datasource\": {\n        \"type\"\
-    : \"prometheus\",\n        \"uid\": \"prometheus\"\n      },\n      \"targets\"\
-    : [\n        {\n          \"refId\": \"A\",\n          \"expr\": \"avg by (hostname)\
-    \ (DCGM_FI_DEV_SM_CLOCK)\",\n          \"legendFormat\": \"{{hostname}} SM clock\
-    \ MHz\"\n        }\n      ],\n      \"fieldConfig\": {\n        \"defaults\":\
-    \ {\n          \"unit\": \"short\",\n          \"custom\": {\n            \"drawStyle\"\
-    : \"line\",\n            \"lineWidth\": 1,\n            \"fillOpacity\": 8,\n\
-    \            \"showPoints\": \"never\"\n          }\n        },\n        \"overrides\"\
-    : []\n      },\n      \"options\": {\n        \"legend\": {\n          \"displayMode\"\
-    : \"list\",\n          \"placement\": \"bottom\"\n        },\n        \"tooltip\"\
-    : {\n          \"mode\": \"multi\",\n          \"sort\": \"none\"\n        }\n\
-    \      }\n    },\n    {\n      \"id\": 19,\n      \"type\": \"timeseries\",\n\
-    \      \"title\": \"Node CPU usage (%)\",\n      \"description\": \"node_cpu_seconds_total\
+    \  }\n    },\n    {\n      \"id\": 19,\n      \"type\": \"timeseries\",\n    \
+    \  \"title\": \"Node CPU usage (%)\",\n      \"description\": \"node_cpu_seconds_total\
     \ 非 idle 比例，5m rate，按 instance 聚合\",\n      \"gridPos\": {\n        \"h\": 8,\n\
     \        \"w\": 12,\n        \"x\": 0,\n        \"y\": 72\n      },\n      \"\
     datasource\": {\n        \"type\": \"prometheus\",\n        \"uid\": \"prometheus\"\
@@ -353,5 +339,5 @@ data:
     templating\": {\n    \"list\": []\n  },\n  \"time\": {\n    \"from\": \"now-15m\"\
     ,\n    \"to\": \"now\"\n  },\n  \"timepicker\": {},\n  \"timezone\": \"\",\n \
     \ \"title\": \"LLM Inference Overview (K8s)\",\n  \"uid\": \"llm-k8s-overview\"\
-    ,\n  \"version\": 2,\n  \"description\": \"vLLM 请求/延迟/GPU + Node/Pod CPU 与内存（Prometheus）\"\
+    ,\n  \"version\": 3,\n  \"description\": \"vLLM 请求/延迟/GPU + Node/Pod CPU 与内存（Prometheus）\"\
     \n}"
