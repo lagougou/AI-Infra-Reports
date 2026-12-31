@@ -123,12 +123,13 @@ sudo k3s kubectl -n llm exec -it loadgen -- python3 /tmp/jaeger_llm_stats.py \
   拿来对比，不能直接当同一口径。
 - decode 的 p95 880.6ms、p99 908.6ms 很稳定；e2e p95 1060.3ms。
 
-## 5. 重要异常：tracing 开启后的客户端 c=50 退化
+## 5. tracing 开关 A/B 与第一次异常复测（2026-12-31 下午）
 
-上节服务端 tags 看起来正常，但**同一轮**的客户端 `bench.py`（`/tmp/trace_c50.csv`，400/400 ok）
-明显退化：
+### 5.1 第一次 tracing-on 异常（未复现）
 
-| 指标 | 1024 无 tracing（r1/r2） | 1024 有 tracing（本轮） |
+早上第一次 tracing-on 的 `/tmp/trace_c50.csv` 明显异常：
+
+| 指标 | 1024 无 tracing（r1/r2，旧） | 第一次 tracing-on（异常） |
 |---|---:|---:|
 | TTFT p50 | 207.6 / 203.6 ms | 209.9 ms |
 | TTFT p95 | 402.1 / 372.2 ms | **1142.4 ms** |
@@ -137,25 +138,28 @@ sudo k3s kubectl -n llm exec -it loadgen -- python3 /tmp/jaeger_llm_stats.py \
 | req/s | 45.65 / 43.86 | 10.94 |
 | out tok/s | 3562.5 / 3423.8 | **853.7** |
 
-同一轮 Jaeger tags 的 TTFT p95 只有 295.8ms、e2e p95 1060ms，说明**瓶颈不在服务端
-的 prefill/queue，而在客户端/响应链路上的长时间停顿**。这不是正常的 tracing 小开销，
-不能用来做 SLO 结论。
+同一轮 Jaeger tags 的 TTFT p95 是 295.8ms、e2e p95 1060ms，说明问题在客户端/响应
+链路而不是服务端的 prefill/queue。当时怀疑是 vLLM 官方镜像中
+`opentelemetry-sdk==1.40.0` 的已知对象泄漏 issue
+[#60508](https://github.com/vllm-project/vllm/issues/60508)；但 400 个请求的泄漏量
+本身很小，该假设还没有得到证实。
 
-### 可疑根因（待验证）
+### 5.2 复测结果：没有复现
 
-官方 `vllm/vllm-openai:v0.26.0` 镜像里是 `opentelemetry-sdk==1.40.0`（trace 的 Process
-里也能看到 `telemetry.sdk.version=1.40.0`）。vLLM issue
-[#60508](https://github.com/vllm-project/vllm/issues/60508) 报告：
+清理 Unknown Pod、重建 loadgen 后，在同一配置（1024、2 副本、c=50、400 请求）做 A/B：
 
-- 只要带 `--otlp-traces-endpoint`，`TracerProvider.get_tracer()` 每次调用会生成
-  `TracerMetrics` 并注册一个新的 `_ProxyMeter`；
-- 没有配置 MeterProvider 时这些对象永远留在全局 `_ProxyMeterProvider` 的 list 里；
-- Python heap 线性增长，gen-2 GC 停顿越来越长；生产中最终会出现 30–40 秒停顿甚至
-  liveness restart。
-- 该 issue 描述 v0.26.0 可复现；SDK 1.41.0 才有上游修复。Issue 本身还开着。
+| run | TTFT p50 | TTFT p95 | TTFT p99 | ITL p99 | req/s | out tok/s |
+|---|---:|---:|---:|---:|---:|---:|
+| tracing on，复测 `/tmp/trace_c50_2.csv` | 180.8ms | **393.1ms** | 496.8ms | 45.5ms | 44.57 | 3477.3 |
+| tracing off，`/tmp/notrace_1024_r1.csv` | 190.7 | 428.2 | 608.2 | 45.6 | 43.13 | 3364.9 |
+| 1024 无 tracing 旧基线（r1/r2） | 207.6 / 203.6 | 402.1 / 372.2 | 481.4 / 559.8 | 46.0 / 45.6 | 45.65 / 43.86 | 3562.5 / 3423.8 |
 
-需要做一个 A/B 才能确认：**先复跑一次 tracing on；若退化复现，再移除 OTLP endpoint
-关闭 tracing，确认基线是否回到 p95 ~400ms**。如果确认，可采用 issue 中的 workaround
-（通过 `--middleware` 在 tracing 初始化前设置
-`metrics.set_meter_provider(metrics.NoOpMeterProvider())`）或换用修复后的 SDK；
-在修复前不要在性能测试时打开 tracing。
+- **第一次 tracing-on 的 1142ms/854 tok/s 没有复现**；复测 tracing-on 的 p95=393ms，
+  与 tracing-off 的 428ms 和旧基线 372–402ms 都在同一波动范围。
+- 因此目前不能说 tracing 在本实验造成了吞吐/延迟退化，也不能归因于 OTel 1.40.0 的
+  对象泄漏。最可能是一次性的环境/测量噪声（例如并发的统计脚本、节点状态等）；
+  没有保存当时的环境证据，不做进一步归因。
+- 已知 issue #60508 仍然是**长期高请求量**下的真实风险（issue 报告是几十万请求后
+  GC 停顿、RSS 增长），只是不能拿 400 请求的这次测量去定量归因。正式长跑前应观察
+  vLLM 进程 RSS/GC，或考虑 NoOpMeterProvider / 升级修复后的 SDK。
+- 结论：**tracing-on 可以保留**；这次运行中 tracing 没有观测到明显开销。
