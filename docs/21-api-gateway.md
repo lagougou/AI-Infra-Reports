@@ -49,11 +49,9 @@ aiohttp/prometheus-client）；`services/gateway/Dockerfile` 是后续独立轻�
 embedding 不是语义模型，检索质量有限；换 sentence-transformers/Chroma 只需替换
 `rag.py`，HTTP API 不变。
 
-## 5. 待完成
+## 5. 后续工作
 
-- 部署 RAG 新版本并做一次真实问答 + citation 验证
-- gateway 的 50 并发压测（需要绕过或提高 RPM）与 k6/Locust harness
-- CI（pytest + 配置/YAML 校验）
+- gateway 50 并发稳定性（成功轮次已达标，间歇性 tail 见第 8 节）
 - 成本模型、Top-15 troubleshooting
 - 单机多卡 E16 最后做
 
